@@ -12,6 +12,7 @@ interface FooterProps {
   onSubmitDispatch: (e: React.FormEvent) => void;
   onJumpToCategory: (cat: Category) => void;
   onOpenAtelierModal: (tab: AtelierDossierTab) => void;
+  onOpenAdmin: () => void;
   onTriggerToast: (msg: string) => void;
 }
 
@@ -25,6 +26,7 @@ export function Footer({
   onSubmitDispatch,
   onJumpToCategory,
   onOpenAtelierModal,
+  onOpenAdmin,
   onTriggerToast
 }: FooterProps) {
   return (
@@ -240,6 +242,13 @@ export function Footer({
             className="hover:text-[#D9A79C] transition-colors"
           >
             Book Salon
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="hover:text-[#D9A79C] transition-colors opacity-65 hover:opacity-100"
+          >
+            Owner Admin
           </button>
         </div>
       </div>

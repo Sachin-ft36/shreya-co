@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Heart, Minus, Plus, Star } from 'lucide-react';
-import { METAL_OPTIONS, PRODUCTS } from '../data/catalog';
+import { METAL_OPTIONS } from '../data/catalog';
 import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 import { useSpringTilt } from '../hooks/useSpringTilt';
 import {
@@ -14,6 +14,7 @@ import {
 import { formatPrice, getAdjustedPriceInr, handleImgError } from '../utils/pricing';
 
 interface CollectionsGridProps {
+  allProducts: Product[];
   filteredProducts: Product[];
   selectedCategory: Category;
   sortBy: SortOption;
@@ -343,53 +344,65 @@ function ProductVitrineCard({
 
         {/* Always-Accessible Commerce Bar (Works on Mobile & Desktop) */}
         <div className="pt-2 flex items-center gap-2">
-          {cartItemInBag ? (
-            <>
-              <div className="inline-flex items-center justify-between border border-[#2B1C1E]/25 bg-[#FDF8F7] flex-1">
-                <button
-                  type="button"
-                  onClick={() => onUpdateCartQty(cartItemInBag.key, -1)}
-                  aria-label={`Decrease quantity of ${prod.name}`}
-                  className="px-3 py-2.5 text-[#2B1C1E]/80 hover:text-[#2B1C1E]"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <span className="ao-num text-[10px] uppercase tracking-[0.16em] font-medium">
-                  In Bag ({cartItemInBag.quantity})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onUpdateCartQty(cartItemInBag.key, 1)}
-                  aria-label={`Increase quantity of ${prod.name}`}
-                  className="px-3 py-2.5 text-[#2B1C1E]/80 hover:text-[#2B1C1E]"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenCart}
-                className="border border-[#2B1C1E] px-3.5 py-2.5 text-[10px] uppercase tracking-[0.18em] font-medium hover:bg-[#F3E4E2] transition-colors"
-              >
-                Bag
-              </button>
-            </>
-          ) : (
+          {prod.inStock === false ? (
             <button
               type="button"
-              onClick={() => onAddToCart(prod, selectedMetal, defaultSize)}
-              className="flex-1 border border-[#2B1C1E]/30 bg-[#FDF8F7] text-[#2B1C1E] py-2.5 text-[10px] uppercase tracking-[0.2em] font-medium hover:border-[#2B1C1E] hover:bg-[#F3E4E2] transition-colors"
+              disabled
+              className="w-full border border-[#2B1C1E]/20 bg-[#F3E4E2]/70 text-[#2B1C1E]/55 py-2.5 text-[10px] uppercase tracking-[0.2em] cursor-not-allowed"
             >
-              Add to Bag
+              Currently Sold Out
             </button>
+          ) : (
+            <>
+              {cartItemInBag ? (
+                <>
+                  <div className="inline-flex items-center justify-between border border-[#2B1C1E]/25 bg-[#FDF8F7] flex-1">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateCartQty(cartItemInBag.key, -1)}
+                      aria-label={`Decrease quantity of ${prod.name}`}
+                      className="px-3 py-2.5 text-[#2B1C1E]/80 hover:text-[#2B1C1E]"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="ao-num text-[10px] uppercase tracking-[0.16em] font-medium">
+                      In Bag ({cartItemInBag.quantity})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateCartQty(cartItemInBag.key, 1)}
+                      aria-label={`Increase quantity of ${prod.name}`}
+                      className="px-3 py-2.5 text-[#2B1C1E]/80 hover:text-[#2B1C1E]"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenCart}
+                    className="border border-[#2B1C1E] px-3.5 py-2.5 text-[10px] uppercase tracking-[0.18em] font-medium hover:bg-[#F3E4E2] transition-colors"
+                  >
+                    Bag
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onAddToCart(prod, selectedMetal, defaultSize)}
+                  className="flex-1 border border-[#2B1C1E]/30 bg-[#FDF8F7] text-[#2B1C1E] py-2.5 text-[10px] uppercase tracking-[0.2em] font-medium hover:border-[#2B1C1E] hover:bg-[#F3E4E2] transition-colors"
+                >
+                  Add to Bag
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onBuyNow(prod, selectedMetal, defaultSize)}
+                className="flex-1 bg-[#2B1C1E] text-[#FAF1F0] py-2.5 text-[10px] uppercase tracking-[0.2em] font-medium hover:bg-[#9A6058] transition-colors"
+              >
+                Buy Now
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={() => onBuyNow(prod, selectedMetal, defaultSize)}
-            className="flex-1 bg-[#2B1C1E] text-[#FAF1F0] py-2.5 text-[10px] uppercase tracking-[0.2em] font-medium hover:bg-[#9A6058] transition-colors"
-          >
-            Buy Now
-          </button>
         </div>
       </div>
     </article>
@@ -398,6 +411,7 @@ function ProductVitrineCard({
 
 /** Asymmetric 3-column curated jewellery showcase with live metal finish preview & filtering. */
 export function CollectionsGrid({
+  allProducts,
   filteredProducts,
   selectedCategory,
   sortBy,
@@ -440,7 +454,7 @@ export function CollectionsGrid({
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
           {CATEGORIES.map((cat) => {
             const count =
-              cat === 'All' ? PRODUCTS.length : PRODUCTS.filter((p) => p.category === cat).length;
+              cat === 'All' ? allProducts.length : allProducts.filter((p) => p.category === cat).length;
             const isSelected = selectedCategory === cat;
             return (
               <button

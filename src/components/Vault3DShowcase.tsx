@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Move3d, Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
-import { METAL_OPTIONS, PRODUCTS } from '../data/catalog';
+import { METAL_OPTIONS } from '../data/catalog';
 import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 import { CurrencyCode, MetalFinish, Product } from '../types/storefront';
 import { formatPrice, getAdjustedPriceInr } from '../utils/pricing';
 import { Jewelry3DCanvas } from './Jewelry3DCanvas';
 
 interface Vault3DShowcaseProps {
+  products: Product[];
   currency: CurrencyCode;
   onAddToCart: (product: Product, metal: MetalFinish, size: string) => void;
   onBuyNow: (product: Product, metal: MetalFinish, size: string) => void;
@@ -18,19 +19,20 @@ interface Vault3DShowcaseProps {
  * diamond clarity loupe zoom, and direct Add-to-Bag / Buy-Now actions.
  */
 export function Vault3DShowcase({
+  products,
   currency,
   onAddToCart,
   onBuyNow,
   onOpenQuickView
 }: Vault3DShowcaseProps) {
   const { ref, visible } = useRevealOnScroll<HTMLElement>(0.12);
-  const [selectedProdId, setSelectedProdId] = useState<number>(PRODUCTS[0]?.id ?? 201);
+  const [selectedProdId, setSelectedProdId] = useState<number>(products[0]?.id ?? 201);
   const [selectedMetal, setSelectedMetal] = useState<MetalFinish>('18k Yellow Gold');
   const [autoSpin, setAutoSpin] = useState(true);
   const [loupeZoom, setLoupeZoom] = useState(false);
   const [resetTick, setResetTick] = useState(0);
 
-  const activeProduct = PRODUCTS.find((p) => p.id === selectedProdId) || PRODUCTS[0];
+  const activeProduct = products.find((p) => p.id === selectedProdId) || products[0];
   const metalMeta = METAL_OPTIONS.find((m) => m.name === selectedMetal) || METAL_OPTIONS[0];
   const valuationInr = activeProduct ? getAdjustedPriceInr(activeProduct.basePriceInr, selectedMetal) : 0;
 
@@ -125,7 +127,7 @@ export function Vault3DShowcase({
               Select Atelier Piece
             </span>
             <div className="grid grid-cols-2 gap-2">
-              {PRODUCTS.slice(0, 6).map((prod) => (
+              {products.slice(0, 6).map((prod) => (
                 <button
                   key={prod.id}
                   type="button"

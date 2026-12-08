@@ -27,6 +27,7 @@ import {
 import { getEstimatedDeliveryLabel, lookupIndianPincode } from '../utils/delivery';
 import { formatPrice, handleImgError } from '../utils/pricing';
 import { syncOrderToShiprocket } from '../utils/shiprocket';
+import { saveOrderToDb } from '../utils/supabase';
 import { getWhatsAppOrderUrl, printShippingLabel } from '../utils/whatsapp';
 import { HallmarkGlyph } from './HallmarkGlyph';
 
@@ -221,6 +222,7 @@ export function CheckoutModal({
     const shiprocketMeta = await syncOrderToShiprocket(created);
     onUpdateOrderShiprocket(created.orderId, shiprocketMeta);
     const enrichedOrder: PlacedOrder = { ...created, shiprocket: shiprocketMeta };
+    void saveOrderToDb(enrichedOrder);
     setConfirmedOrder(enrichedOrder);
     setIsPlacing(false);
     setStep('confirmed');

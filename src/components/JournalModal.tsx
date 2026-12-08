@@ -1,10 +1,10 @@
 import { X } from 'lucide-react';
-import { PRODUCTS } from '../data/catalog';
 import { CurrencyCode, JournalArticle, Product } from '../types/storefront';
 import { formatPrice, handleImgError } from '../utils/pricing';
 
 interface JournalModalProps {
   article: JournalArticle | null;
+  products: Product[];
   currency: CurrencyCode;
   onClose: () => void;
   onInspectProduct: (product: Product) => void;
@@ -13,6 +13,7 @@ interface JournalModalProps {
 /** Editorial journal monograph reader slide-over drawer. */
 export function JournalModal({
   article,
+  products,
   currency,
   onClose,
   onInspectProduct
@@ -85,7 +86,7 @@ export function JournalModal({
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {article.referencedProductIds.map((pid) => {
-                const p = PRODUCTS.find((item) => item.id === pid);
+                const p = products.find((item) => item.id === pid);
                 if (!p) return null;
                 return (
                   <div

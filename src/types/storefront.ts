@@ -75,6 +75,7 @@ export interface Product {
   image4?: string;
   sizes: string[];
   sizeLabel: string;
+  inStock?: boolean;
   stackable?: boolean;
   stackRole?: string;
   stackWidthMm?: number;

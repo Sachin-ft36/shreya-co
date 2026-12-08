@@ -359,26 +359,38 @@ export function QuickViewModal({
 
             {/* Add to Bag, Buy Now & Wishlist */}
             <div className="flex flex-wrap sm:flex-nowrap gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onAddToCart(item, qvMetal, qvSize, quantity);
-                  onClose();
-                }}
-                className="flex-grow border border-[#2B1C1E] bg-[#FDF8F7] text-[#2B1C1E] py-3.5 px-4 text-[10px] uppercase tracking-[0.22em] font-medium hover:bg-[#F3E4E2] transition-colors"
-              >
-                Add to Bag
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onBuyNow(item, qvMetal, qvSize, quantity);
-                  onClose();
-                }}
-                className="ao-num flex-grow bg-[#2B1C1E] text-[#FAF1F0] py-3.5 px-5 text-[10px] uppercase tracking-[0.22em] font-medium hover:bg-[#9A6058] transition-colors"
-              >
-                Buy Now — {formatPrice(unitPriceInr * quantity, currency)}
-              </button>
+              {item.inStock === false ? (
+                <button
+                  type="button"
+                  disabled
+                  className="flex-grow border border-[#2B1C1E]/25 bg-[#F3E4E2] text-[#2B1C1E]/55 py-3.5 px-4 text-[10px] uppercase tracking-[0.22em] cursor-not-allowed"
+                >
+                  Currently Sold Out
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onAddToCart(item, qvMetal, qvSize, quantity);
+                      onClose();
+                    }}
+                    className="flex-grow border border-[#2B1C1E] bg-[#FDF8F7] text-[#2B1C1E] py-3.5 px-4 text-[10px] uppercase tracking-[0.22em] font-medium hover:bg-[#F3E4E2] transition-colors"
+                  >
+                    Add to Bag
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBuyNow(item, qvMetal, qvSize, quantity);
+                      onClose();
+                    }}
+                    className="ao-num flex-grow bg-[#2B1C1E] text-[#FAF1F0] py-3.5 px-5 text-[10px] uppercase tracking-[0.22em] font-medium hover:bg-[#9A6058] transition-colors"
+                  >
+                    Buy Now — {formatPrice(unitPriceInr * quantity, currency)}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => onToggleWishlist(item.id)}

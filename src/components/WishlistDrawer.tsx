@@ -1,10 +1,10 @@
 import { X } from 'lucide-react';
-import { PRODUCTS } from '../data/catalog';
 import { CurrencyCode, MetalFinish, Product } from '../types/storefront';
 import { formatPrice, getAdjustedPriceInr, handleImgError } from '../utils/pricing';
 
 interface WishlistDrawerProps {
   open: boolean;
+  products: Product[];
   wishlist: number[];
   cardMetals: Record<number, MetalFinish>;
   currency: CurrencyCode;
@@ -17,6 +17,7 @@ interface WishlistDrawerProps {
 /** Private archive wishlist drawer with alloy-specific valuations and add-to-bag actions. */
 export function WishlistDrawer({
   open,
+  products,
   wishlist,
   cardMetals,
   currency,
@@ -58,7 +59,7 @@ export function WishlistDrawer({
           ) : (
             <div className="space-y-6 overflow-y-auto pr-1">
               {wishlist.map((id) => {
-                const prod = PRODUCTS.find((p) => p.id === id);
+                const prod = products.find((p) => p.id === id);
                 if (!prod) return null;
                 const chosenMetal = cardMetals[prod.id] || '18k Yellow Gold';
                 const priceInr = getAdjustedPriceInr(prod.basePriceInr, chosenMetal);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { AdminDashboard } from './components/AdminDashboard';
 import { AtelierLoader } from './components/AtelierLoader';
 import { AtelierModal } from './components/AtelierModal';
 import { CartDrawer } from './components/CartDrawer';
@@ -36,11 +37,20 @@ import {
 } from './types/storefront';
 import { resolvePromoDiscount } from './utils/delivery';
 import { getAdjustedPriceInr } from './utils/pricing';
+import { fetchLiveProducts } from './utils/supabase';
 
 const BASE_DOCUMENT_TITLE =
   'SHREYA & CO. — Fine Jewellery, Accessories & Lifestyle | Prayagraj & Mumbai Atelier';
 
 export default function App() {
+  // Single-store Owner Admin route check (/admin or #admin)
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(
+    () =>
+      typeof window !== 'undefined' &&
+      (window.location.pathname.startsWith('/admin') || window.location.hash === '#admin')
+  );
+  const [products, setProducts] = useState<Product[]>(PRODUCTS);
+
   // Navigation & Scroll State
   const [isScrolled, setIsScrolled] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -161,6 +171,38 @@ export default function App() {
   // Toast Notification
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Load live catalog from Supabase if configured
+  useEffect(() => {
+    void fetchLiveProducts().then((live) => {
+      if (live && live.length > 0) setProducts(live);
+    });
+  }, []);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setIsAdminRoute(
+        window.location.pathname.startsWith('/admin') || window.location.hash === '#admin'
+      );
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
+    };
+  }, []);
+
+  const openAdminPanel = () => {
+    window.history.pushState({}, '', '/admin');
+    setIsAdminRoute(true);
+    window.scrollTo({ top: 0 });
+  };
+
+  const exitAdminPanel = () => {
+    window.history.pushState({}, '', '/');
+    setIsAdminRoute(false);
+  };
 
   // Persist Cart, Wishlist, Orders & Address safely
   useEffect(() => {
@@ -389,7 +431,7 @@ export default function App() {
   };
 
   const toggleWishlist = (id: number) => {
-    const product = PRODUCTS.find((p) => p.id === id);
+    const product = products.find((p) => p.id === id);
     setWishlist((prev) => {
       const exists = prev.includes(id);
       triggerToast(
@@ -413,22 +455,22 @@ export default function App() {
   const filteredProducts = useMemo(() => {
     const base =
       selectedCategory === 'All'
-        ? [...PRODUCTS]
-        : PRODUCTS.filter((p) => p.category === selectedCategory);
+        ? [...products]
+        : products.filter((p) => p.category === selectedCategory);
     if (sortBy === 'price-asc') {
       base.sort((a, b) => a.basePriceInr - b.basePriceInr);
     } else if (sortBy === 'price-desc') {
       base.sort((a, b) => b.basePriceInr - a.basePriceInr);
     }
     return base;
-  }, [selectedCategory, sortBy]);
+  }, [products, selectedCategory, sortBy]);
 
   // Derived Search Results
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return { products: PRODUCTS.slice(0, 4), articles: [] as JournalArticle[] };
+    if (!q) return { products: products.slice(0, 4), articles: [] as JournalArticle[] };
     return {
-      products: PRODUCTS.filter(
+      products: products.filter(
         (p) =>
           p.name.toLowerCase().includes(q) ||
           p.subtitle.toLowerCase().includes(q) ||
@@ -443,7 +485,7 @@ export default function App() {
           a.author.toLowerCase().includes(q)
       )
     };
-  }, [searchQuery]);
+  }, [products, searchQuery]);
 
   // Derived Cart & Checkout Totals
   const totalCartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
@@ -462,7 +504,7 @@ export default function App() {
   // Hero Active Slide
   const currentHeroSlide = HERO_SLIDES[heroSlideIdx];
   const currentHeroProduct =
-    PRODUCTS.find((p) => p.id === currentHeroSlide.productId) || PRODUCTS[0];
+    products.find((p) => p.id === currentHeroSlide.productId) || products[0];
 
   const applyPromoCode = (overrideCode?: string) => {
     const raw = overrideCode !== undefined ? overrideCode : clientCode;
@@ -564,7 +606,7 @@ export default function App() {
 
   const reorderPieces = (order: PlacedOrder) => {
     order.items.forEach((item) => {
-      const product = PRODUCTS.find((p) => p.id === item.id);
+      const product = products.find((p) => p.id === item.id);
       if (product) {
         addToCart(product, item.metal, item.size, item.quantity);
       }
@@ -572,6 +614,35 @@ export default function App() {
     setOrdersOpen(false);
     setCartOpen(true);
   };
+
+  if (isAdminRoute) {
+    return (
+      <>
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-8 right-8 z-50 bg-[#2B1C1E] text-[#FAF1F0] px-5 py-4 border border-[#BC8379]/50 flex items-center space-x-3 shadow-lg max-w-md"
+          >
+            <span className="text-[11px] uppercase tracking-[0.16em]">{toastMessage}</span>
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              aria-label="Dismiss notification"
+              className="text-[#FAF1F0]/50 hover:text-[#FAF1F0] pl-1"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        <AdminDashboard
+          onExit={exitAdminPanel}
+          onProductsChanged={setProducts}
+          onNotify={triggerToast}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="ao-root min-h-screen bg-[#FAF1F0] text-[#2B1C1E] selection:bg-[#D9A79C]/20 selection:text-[#2B1C1E] antialiased">
@@ -640,6 +711,7 @@ export default function App() {
         <TrustStrip onOpenModal={setAtelierModal} />
 
         <CollectionsGrid
+          allProducts={products}
           filteredProducts={filteredProducts}
           selectedCategory={selectedCategory}
           sortBy={sortBy}
@@ -679,6 +751,7 @@ export default function App() {
           if (tab === 'appointment') setAppointmentSubmitted(false);
           setAtelierModal(tab);
         }}
+        onOpenAdmin={openAdminPanel}
         onTriggerToast={triggerToast}
       />
 
@@ -780,6 +853,7 @@ export default function App() {
 
       <WishlistDrawer
         open={wishlistOpen}
+        products={products}
         wishlist={wishlist}
         cardMetals={cardMetals}
         currency={currency}
@@ -814,6 +888,7 @@ export default function App() {
 
       <JournalModal
         article={activeArticle}
+        products={products}
         currency={currency}
         onClose={() => setActiveArticle(null)}
         onInspectProduct={(p) => openQuickView(p)}
