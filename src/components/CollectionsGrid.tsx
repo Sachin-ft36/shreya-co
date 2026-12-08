@@ -239,10 +239,16 @@ function ProductVitrineCard({
               <span className="ao-num bg-[#FAF1F0]/92 backdrop-blur-sm text-[9px] uppercase tracking-[0.2em] px-2.5 py-1 border border-[#2B1C1E]/10 text-[#2B1C1E]">
                 {prod.category} · {prod.weightGrams} g
               </span>
-              {prod.badge && (
-                <span className="bg-[#2B1C1E] text-[#FAF1F0] text-[8px] uppercase tracking-[0.18em] px-2 py-1 font-medium shadow-sm">
-                  {prod.badge}
+              {prod.inStock === false ? (
+                <span className="bg-[#8B3A2B] text-[#FAF1F0] text-[8px] uppercase tracking-[0.18em] px-2 py-1 font-medium shadow-sm">
+                  Out of Stock
                 </span>
+              ) : (
+                prod.badge && (
+                  <span className="bg-[#2B1C1E] text-[#FAF1F0] text-[8px] uppercase tracking-[0.18em] px-2 py-1 font-medium shadow-sm">
+                    {prod.badge}
+                  </span>
+                )
               )}
             </div>
             <button
@@ -378,9 +384,9 @@ function ProductVitrineCard({
             <button
               type="button"
               disabled
-              className="w-full border border-[#2B1C1E]/20 bg-[#F3E4E2]/70 text-[#2B1C1E]/55 py-2.5 text-[10px] uppercase tracking-[0.2em] cursor-not-allowed"
+              className="w-full border border-[#8B3A2B]/30 bg-[#F7EBE9] text-[#8B3A2B] py-2.5 text-[10px] uppercase tracking-[0.2em] font-medium cursor-not-allowed"
             >
-              Currently Sold Out
+              Out of Stock
             </button>
           ) : (
             <>

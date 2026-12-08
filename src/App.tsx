@@ -394,6 +394,10 @@ export default function App() {
     size: string = product.sizes[0],
     quantity = 1
   ) => {
+    if (product.inStock === false) {
+      triggerToast(`${product.name} is currently out of stock`);
+      return;
+    }
     const unitPriceInr = getAdjustedPriceInr(product.basePriceInr, metal);
     const key = `${product.id}|${metal}|${size}`;
     setCartItems((prev) => {
@@ -427,6 +431,10 @@ export default function App() {
     size: string = product.sizes[0],
     quantity = 1
   ) => {
+    if (product.inStock === false) {
+      triggerToast(`${product.name} is currently out of stock`);
+      return;
+    }
     const unitPriceInr = getAdjustedPriceInr(product.basePriceInr, metal);
     const key = `${product.id}|${metal}|${size}`;
     setBuyNowItems([

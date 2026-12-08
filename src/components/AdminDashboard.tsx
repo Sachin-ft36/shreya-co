@@ -152,6 +152,8 @@ export function AdminDashboard({
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [busyStockId, setBusyStockId] = useState<number | null>(null);
+  const [stockFilter, setStockFilter] = useState<'all' | 'in_stock' | 'out_of_stock'>('all');
 
   const loadDashboardData = async () => {
     if (!configured || !getStoredAdminEmail()) return;
@@ -288,15 +290,19 @@ export function AdminDashboard({
     }
   };
 
-  const handleToggleStock = async (prod: Product) => {
+  const handleSetStock = async (prod: Product, nextInStock: boolean) => {
+    if ((prod.inStock !== false) === nextInStock) return;
+    setBusyStockId(prod.id);
     try {
-      const saved = await saveAdminProduct({ ...prod, inStock: prod.inStock === false }, false);
+      const saved = await saveAdminProduct({ ...prod, inStock: nextInStock }, false);
       const next = products.map((p) => (p.id === saved.id ? saved : p));
       setProducts(next);
       onProductsChanged(next);
-      onNotify(`${saved.name} marked ${saved.inStock ? 'In Stock' : 'Sold Out'}`);
+      onNotify(`${saved.name} marked ${saved.inStock ? 'In Stock' : 'Out of Stock'}`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Stock update failed');
+    } finally {
+      setBusyStockId(null);
     }
   };
 
@@ -739,15 +745,25 @@ export function AdminDashboard({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
-                      <label className="inline-flex items-center space-x-2 text-xs cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={form.inStock}
-                          onChange={(e) => setForm({ ...form, inStock: e.target.checked })}
-                          className="accent-[#2B1C1E]"
-                        />
-                        <span>Product is In Stock (Visible for purchase)</span>
-                      </label>
+                      <div className="flex items-center gap-2.5">
+                        <label
+                          htmlFor="admin-form-stock"
+                          className="text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E]/75"
+                        >
+                          Stock Status:
+                        </label>
+                        <select
+                          id="admin-form-stock"
+                          value={form.inStock ? 'in_stock' : 'out_of_stock'}
+                          onChange={(e) =>
+                            setForm({ ...form, inStock: e.target.value === 'in_stock' })
+                          }
+                          className="border border-[#2B1C1E]/25 bg-white px-3 py-1.5 text-xs font-medium focus:outline-none focus:border-[#2B1C1E]"
+                        >
+                          <option value="in_stock">In Stock (Available)</option>
+                          <option value="out_of_stock">Out of Stock</option>
+                        </select>
+                      </div>
 
                       <button
                         type="submit"
@@ -781,73 +797,122 @@ export function AdminDashboard({
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {products.map((prod) => (
-                      <div
-                        key={prod.id}
-                        className="bg-[#FDF8F7] border border-[#2B1C1E]/15 p-4 flex items-center gap-4"
-                      >
-                        <img
-                          src={prod.image1}
-                          alt={prod.name}
-                          className="w-20 h-24 object-cover border border-[#2B1C1E]/10 bg-[#ECD8D6] flex-shrink-0"
-                        />
-                        <div className="flex-grow min-w-0 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono-spec text-[9px] text-[#9A6058]">
-                              {prod.sku} · {prod.category}
-                            </span>
-                            <span
-                              className={`text-[9px] uppercase tracking-[0.14em] px-2 py-0.5 ${
-                                prod.inStock === false
-                                  ? 'bg-[#F7EBE9] text-[#8B3A2B]'
-                                  : 'bg-[#E8F8EE] text-[#11643B]'
-                              }`}
-                            >
-                              {prod.inStock === false ? 'Sold Out' : 'In Stock'}
-                            </span>
+                  <div className="space-y-4">
+                    {/* Quick Stock Filter Bar */}
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] uppercase tracking-[0.18em]">
+                      {(
+                        [
+                          { id: 'all', label: `All (${products.length})` },
+                          {
+                            id: 'in_stock',
+                            label: `In Stock (${products.filter((p) => p.inStock !== false).length})`
+                          },
+                          {
+                            id: 'out_of_stock',
+                            label: `Out of Stock (${products.filter((p) => p.inStock === false).length})`
+                          }
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setStockFilter(opt.id)}
+                          className={`px-3 py-1.5 border transition-colors ${
+                            stockFilter === opt.id
+                              ? 'bg-[#2B1C1E] text-[#FAF1F0] border-[#2B1C1E]'
+                              : 'border-[#2B1C1E]/20 bg-[#FDF8F7] text-[#2B1C1E]/75 hover:border-[#2B1C1E]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {products
+                        .filter((p) =>
+                          stockFilter === 'all'
+                            ? true
+                            : stockFilter === 'in_stock'
+                            ? p.inStock !== false
+                            : p.inStock === false
+                        )
+                        .map((prod) => (
+                          <div
+                            key={prod.id}
+                            className="bg-[#FDF8F7] border border-[#2B1C1E]/15 p-4 flex items-center gap-4"
+                          >
+                            <img
+                              src={prod.image1}
+                              alt={prod.name}
+                              className="w-20 h-24 object-cover border border-[#2B1C1E]/10 bg-[#ECD8D6] flex-shrink-0"
+                            />
+                            <div className="flex-grow min-w-0 space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono-spec text-[9px] text-[#9A6058]">
+                                  {prod.sku} · {prod.category}
+                                </span>
+                                <span
+                                  className={`text-[9px] uppercase tracking-[0.14em] px-2 py-0.5 ${
+                                    prod.inStock === false
+                                      ? 'bg-[#F7EBE9] text-[#8B3A2B] font-medium'
+                                      : 'bg-[#E8F8EE] text-[#11643B]'
+                                  }`}
+                                >
+                                  {prod.inStock === false ? 'Out of Stock' : 'In Stock'}
+                                </span>
+                              </div>
+                              <h3 className="font-serif text-lg truncate">{prod.name}</h3>
+                              <p className="ao-num text-xs font-medium">
+                                ₹{prod.basePriceInr.toLocaleString('en-IN')}
+                                {prod.mrpPriceInr ? (
+                                  <span className="line-through text-[#2B1C1E]/45 ml-2">
+                                    ₹{prod.mrpPriceInr.toLocaleString('en-IN')}
+                                  </span>
+                                ) : null}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setForm(toFormState(prod));
+                                    setFormOpen(true);
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="inline-flex items-center space-x-1 border border-[#2B1C1E]/25 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] hover:border-[#2B1C1E]"
+                                >
+                                  <Edit3 className="w-3 h-3" />
+                                  <span>Edit</span>
+                                </button>
+                                <select
+                                  aria-label={`Stock status for ${prod.name}`}
+                                  disabled={busyStockId === prod.id}
+                                  value={prod.inStock === false ? 'out_of_stock' : 'in_stock'}
+                                  onChange={(e) =>
+                                    void handleSetStock(prod, e.target.value === 'in_stock')
+                                  }
+                                  className={`border px-2 py-1 text-[10px] uppercase tracking-[0.12em] font-medium focus:outline-none disabled:opacity-50 ${
+                                    prod.inStock === false
+                                      ? 'border-[#8B3A2B]/40 bg-[#F7EBE9] text-[#8B3A2B]'
+                                      : 'border-[#11643B]/35 bg-[#E8F8EE] text-[#11643B]'
+                                  }`}
+                                >
+                                  <option value="in_stock">In Stock</option>
+                                  <option value="out_of_stock">Out of Stock</option>
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteProduct(prod)}
+                                  className="inline-flex items-center space-x-1 border border-[#8B3A2B]/35 text-[#8B3A2B] px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] hover:bg-[#F7EBE9]"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                          <h3 className="font-serif text-lg truncate">{prod.name}</h3>
-                          <p className="ao-num text-xs font-medium">
-                            ₹{prod.basePriceInr.toLocaleString('en-IN')}
-                            {prod.mrpPriceInr ? (
-                              <span className="line-through text-[#2B1C1E]/45 ml-2">
-                                ₹{prod.mrpPriceInr.toLocaleString('en-IN')}
-                              </span>
-                            ) : null}
-                          </p>
-                          <div className="flex flex-wrap gap-2 pt-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setForm(toFormState(prod));
-                                setFormOpen(true);
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="inline-flex items-center space-x-1 border border-[#2B1C1E]/25 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] hover:border-[#2B1C1E]"
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleStock(prod)}
-                              className="border border-[#2B1C1E]/25 px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] hover:border-[#2B1C1E]"
-                            >
-                              {prod.inStock === false ? 'Mark In Stock' : 'Mark Sold Out'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteProduct(prod)}
-                              className="inline-flex items-center space-x-1 border border-[#8B3A2B]/35 text-[#8B3A2B] px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] hover:bg-[#F7EBE9]"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              <span>Delete</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
+                        ))}
+                    </div>
                   </div>
                 )}
               </div>

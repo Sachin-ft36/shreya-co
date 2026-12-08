@@ -363,9 +363,9 @@ export function QuickViewModal({
                 <button
                   type="button"
                   disabled
-                  className="flex-grow border border-[#2B1C1E]/25 bg-[#F3E4E2] text-[#2B1C1E]/55 py-3.5 px-4 text-[10px] uppercase tracking-[0.22em] cursor-not-allowed"
+                  className="flex-grow border border-[#8B3A2B]/30 bg-[#F7EBE9] text-[#8B3A2B] py-3.5 px-4 text-[10px] uppercase tracking-[0.22em] font-medium cursor-not-allowed"
                 >
-                  Currently Sold Out
+                  Out of Stock
                 </button>
               ) : (
                 <>

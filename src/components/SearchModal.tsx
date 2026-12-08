@@ -135,13 +135,19 @@ export function SearchModal({
                         >
                           Dossier
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onAddToCart(prod)}
-                          className="text-[10px] uppercase tracking-[0.2em] bg-[#2B1C1E] text-[#FAF1F0] px-3 py-1 hover:bg-[#9A6058] transition-colors"
-                        >
-                          Add
-                        </button>
+                        {prod.inStock === false ? (
+                          <span className="text-[10px] uppercase tracking-[0.16em] text-[#8B3A2B] font-medium py-1">
+                            Out of Stock
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onAddToCart(prod)}
+                            className="text-[10px] uppercase tracking-[0.2em] bg-[#2B1C1E] text-[#FAF1F0] px-3 py-1 hover:bg-[#9A6058] transition-colors"
+                          >
+                            Add
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
