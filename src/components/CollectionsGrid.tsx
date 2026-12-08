@@ -33,7 +33,7 @@ interface CollectionsGridProps {
   onOpenCart: () => void;
 }
 
-const CATEGORIES: Category[] = ['Rings', 'All', 'Necklaces', 'Earrings', 'Bracelets'];
+const CATEGORIES: Category[] = ['All', 'Rings', 'Necklaces', 'Earrings', 'Bracelets'];
 const HOMEPAGE_PAGE_SIZE = 6;
 
 /** Mixes categories round-robin so 'All' never shows 20 of one category in a row. */
