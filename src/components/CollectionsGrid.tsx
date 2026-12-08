@@ -33,7 +33,7 @@ interface CollectionsGridProps {
   onOpenCart: () => void;
 }
 
-const CATEGORIES: Category[] = ['All', 'Rings', 'Earrings', 'Bracelets', 'Necklaces'];
+const CATEGORIES: Category[] = ['Rings', 'Necklaces', 'Earrings', 'Bracelets', 'All'];
 const HOMEPAGE_PAGE_SIZE = 6;
 
 /** Mixes categories round-robin so 'All' never shows 20 of one category in a row. */
@@ -501,6 +501,7 @@ export function CollectionsGrid({
           {CATEGORIES.map((cat) => {
             const count =
               cat === 'All' ? allProducts.length : allProducts.filter((p) => p.category === cat).length;
+            if (cat !== 'All' && count === 0 && selectedCategory !== cat) return null;
             const isSelected = selectedCategory === cat;
             return (
               <button

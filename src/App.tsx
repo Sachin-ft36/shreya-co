@@ -67,7 +67,9 @@ export default function App() {
   const [heroPaused, setHeroPaused] = useState(false);
 
   // Catalog Filtering, Sorting & Per-Card Metal Selection
-  const [selectedCategory, setSelectedCategory] = useState<Category>('All');
+  const [selectedCategory, setSelectedCategory] = useState<Category>(() =>
+    PRODUCTS.some((p) => p.category === 'Rings') ? 'Rings' : 'Necklaces'
+  );
   const [sortBy, setSortBy] = useState<SortOption>('curated');
   const [cardMetals, setCardMetals] = useState<Record<number, MetalFinish>>({});
 
@@ -177,7 +179,13 @@ export default function App() {
   // Load live catalog from Supabase if configured
   useEffect(() => {
     void fetchLiveProducts().then((live) => {
-      if (live && live.length > 0) setProducts(live);
+      if (live && live.length > 0) {
+        setProducts(live);
+        const preferred = (['Rings', 'Necklaces', 'Earrings', 'Bracelets'] as const).find((cat) =>
+          live.some((p) => p.category === cat)
+        );
+        if (preferred) setSelectedCategory(preferred);
+      }
     });
   }, []);
 
