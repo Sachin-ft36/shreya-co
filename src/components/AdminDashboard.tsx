@@ -19,10 +19,10 @@ import {
 } from 'lucide-react';
 import { PRODUCTS as DEFAULT_PRODUCTS } from '../data/catalog';
 import {
-  Category,
   OrderStatusStep,
   PlacedOrder,
-  Product
+  Product,
+  StoreCategory
 } from '../types/storefront';
 import { fetchShiprocketTracking, syncOrderToShiprocket } from '../utils/shiprocket';
 import {
@@ -47,7 +47,6 @@ interface AdminDashboardProps {
 }
 
 type AdminTab = 'products' | 'orders';
-type StoreCategory = Exclude<Category, 'All'>;
 
 interface ProductFormState {
   id?: number;

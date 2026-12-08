@@ -1,4 +1,4 @@
-import { Category, OrderStatusStep, PlacedOrder, Product, ShiprocketMeta } from '../types/storefront';
+import { OrderStatusStep, PlacedOrder, Product, ShiprocketMeta, StoreCategory } from '../types/storefront';
 
 const ADMIN_SESSION_KEY = 'sc_admin_session_v1';
 
@@ -14,7 +14,7 @@ interface SupabaseProductRow {
   sku: string;
   name: string;
   subtitle: string;
-  category: Category;
+  category: StoreCategory;
   base_price_inr: number;
   mrp_price_inr: number | null;
   rating: number | null;
@@ -188,7 +188,7 @@ function rowToProduct(row: SupabaseProductRow): Product {
     sku: row.sku,
     name: row.name,
     subtitle: row.subtitle || '',
-    category: (row.category === 'All' ? 'Necklaces' : row.category) as Exclude<Category, 'All'>,
+    category: row.category,
     basePriceInr: Number(row.base_price_inr),
     mrpPriceInr: row.mrp_price_inr ? Number(row.mrp_price_inr) : undefined,
     rating: row.rating ? Number(row.rating) : 4.9,

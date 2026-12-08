@@ -1,6 +1,7 @@
 export type CurrencyCode = 'INR' | 'USD' | 'EUR' | 'GBP';
 export type MetalFinish = '18k Yellow Gold' | '18k Rose Gold' | '950 Platinum';
-export type Category = 'All' | 'Rings' | 'Earrings' | 'Bracelets' | 'Necklaces';
+export type StoreCategory = 'Rings' | 'Earrings' | 'Bracelets' | 'Necklaces';
+export type Category = 'Trend' | 'All' | StoreCategory;
 export type SortOption = 'curated' | 'price-asc' | 'price-desc';
 export type AtelierDossierTab = 'provenance' | 'sizing' | 'appointment' | 'assurance' | null;
 export type SalonLocation = 'Mumbai · Kala Ghoda' | 'New Delhi · Mehrauli' | 'Private Video Viewing';
@@ -65,7 +66,7 @@ export interface Product {
   sku: string;
   name: string;
   subtitle: string;
-  category: Exclude<Category, 'All'>;
+  category: StoreCategory;
   basePriceInr: number;
   mrpPriceInr?: number;
   rating?: number;

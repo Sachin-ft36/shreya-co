@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Category, MetalFinish } from '../types/storefront';
+import { MetalFinish, StoreCategory } from '../types/storefront';
 
 interface Jewelry3DCanvasProps {
-  category: Exclude<Category, 'All'>;
+  category: StoreCategory;
   metal: MetalFinish;
   autoSpin: boolean;
   loupeZoom: boolean;
@@ -48,7 +48,7 @@ function createBrilliantDiamond(radius: number, material: THREE.Material): THREE
 
 /** Builds procedural fine-jewellery geometry or realistic 3D GLB showcase. */
 function buildJewelrySculpture(
-  category: Exclude<Category, 'All'>,
+  category: StoreCategory,
   alloyMat: THREE.MeshPhysicalMaterial,
   diamondMat: THREE.MeshPhysicalMaterial,
   imageUrl?: string,

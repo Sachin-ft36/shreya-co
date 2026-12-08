@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, Heart, Minus, Plus, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, Heart, Minus, Plus, Search, Star, X } from 'lucide-react';
 import { METAL_OPTIONS } from '../data/catalog';
 import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 import { useSpringTilt } from '../hooks/useSpringTilt';
@@ -33,8 +33,25 @@ interface CollectionsGridProps {
   onOpenCart: () => void;
 }
 
-const CATEGORIES: Category[] = ['Rings', 'Necklaces', 'Earrings', 'Bracelets', 'All'];
+const CATEGORIES: Category[] = ['Trend', 'All', 'Rings', 'Necklaces', 'Earrings', 'Bracelets'];
+const STORE_CATEGORIES = ['Rings', 'Necklaces', 'Earrings', 'Bracelets'] as const;
 const HOMEPAGE_PAGE_SIZE = 6;
+
+/** Picks top 2 highest-priced in-stock pieces from every category, interleaved cleanly. */
+export function buildTrendingProducts(items: Product[]): Product[] {
+  const inStock = items.filter((p) => p.inStock !== false);
+  const pool = inStock.length > 0 ? inStock : items;
+  const picked: Product[] = [];
+
+  for (const cat of STORE_CATEGORIES) {
+    const topTwo = pool
+      .filter((p) => p.category === cat)
+      .sort((a, b) => b.basePriceInr - a.basePriceInr)
+      .slice(0, 2);
+    picked.push(...topTwo);
+  }
+  return interleaveByCategory(picked);
+}
 
 /** Mixes categories round-robin so 'All' never shows 20 of one category in a row. */
 export function interleaveByCategory(items: Product[]): Product[] {
@@ -460,20 +477,39 @@ export function CollectionsGrid({
   onOpenCart
 }: CollectionsGridProps) {
   const [visibleCount, setVisibleCount] = useState<number>(HOMEPAGE_PAGE_SIZE);
+  const [inlineQuery, setInlineQuery] = useState<string>('');
 
   useEffect(() => {
     setVisibleCount(HOMEPAGE_PAGE_SIZE);
-  }, [selectedCategory, sortBy]);
+  }, [selectedCategory, sortBy, inlineQuery]);
+
+  const trendingCount = useMemo(() => buildTrendingProducts(allProducts).length, [allProducts]);
 
   const orderedProducts = useMemo(() => {
+    const q = inlineQuery.trim().toLowerCase();
+    if (q) {
+      const searched = allProducts.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.subtitle.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.caratInfo.toLowerCase().includes(q)
+      );
+      if (sortBy === 'price-asc') return [...searched].sort((a, b) => a.basePriceInr - b.basePriceInr);
+      if (sortBy === 'price-desc') return [...searched].sort((a, b) => b.basePriceInr - a.basePriceInr);
+      return searched;
+    }
+
     if (selectedCategory === 'All' && sortBy === 'curated') {
       return interleaveByCategory(filteredProducts);
     }
     return filteredProducts;
-  }, [filteredProducts, selectedCategory, sortBy]);
+  }, [allProducts, filteredProducts, selectedCategory, sortBy, inlineQuery]);
 
   const visibleProducts = orderedProducts.slice(0, visibleCount);
   const remainingCount = Math.max(0, orderedProducts.length - visibleProducts.length);
+  const isSearching = inlineQuery.trim().length > 0;
 
   return (
     <section
@@ -495,61 +531,119 @@ export function CollectionsGrid({
         </p>
       </div>
 
-      {/* Category Filter & Sort Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-y border-[#2B1C1E]/10 py-4 mb-14">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          {CATEGORIES.map((cat) => {
-            const count =
-              cat === 'All' ? allProducts.length : allProducts.filter((p) => p.category === cat).length;
-            if (cat !== 'All' && count === 0 && selectedCategory !== cat) return null;
-            const isSelected = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => onSelectCategory(cat)}
-                className={`text-[11px] uppercase tracking-[0.22em] transition-colors flex items-center space-x-1.5 ${
-                  isSelected
-                    ? 'text-[#2B1C1E] font-semibold border-b border-[#BC8379] pb-0.5'
-                    : 'text-[#2B1C1E]/55 hover:text-[#2B1C1E]'
-                }`}
+      {/* Category Filter, Inline Search & Sort Toolbar */}
+      <div className="border-y border-[#2B1C1E]/10 py-4 mb-12 space-y-3.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {CATEGORIES.map((cat) => {
+              const count =
+                cat === 'Trend'
+                  ? trendingCount
+                  : cat === 'All'
+                  ? allProducts.length
+                  : allProducts.filter((p) => p.category === cat).length;
+              if (cat !== 'Trend' && cat !== 'All' && count === 0 && selectedCategory !== cat) {
+                return null;
+              }
+              const isSelected = !isSearching && selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    setInlineQuery('');
+                    onSelectCategory(cat);
+                  }}
+                  className={`text-[11px] uppercase tracking-[0.22em] transition-colors flex items-center space-x-1.5 ${
+                    isSelected
+                      ? 'text-[#2B1C1E] font-semibold border-b border-[#BC8379] pb-0.5'
+                      : 'text-[#2B1C1E]/55 hover:text-[#2B1C1E]'
+                  }`}
+                >
+                  <span>{cat}</span>
+                  <span className="ao-num text-[9px] text-[#9A6058]">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {/* Direct Inline Product Search */}
+            <div className="relative flex items-center border border-[#2B1C1E]/20 bg-[#FDF8F7]/80 px-3 py-1.5 min-w-[220px] sm:min-w-[250px] focus-within:border-[#2B1C1E] transition-colors">
+              <Search className="w-3.5 h-3.5 text-[#9A6058] mr-2 flex-shrink-0" />
+              <input
+                type="text"
+                value={inlineQuery}
+                onChange={(e) => setInlineQuery(e.target.value)}
+                placeholder="Search ring, pearl, SKU..."
+                aria-label="Search collection products"
+                className="w-full bg-transparent text-xs text-[#2B1C1E] placeholder:text-[#2B1C1E]/40 focus:outline-none"
+              />
+              {inlineQuery && (
+                <button
+                  type="button"
+                  onClick={() => setInlineQuery('')}
+                  aria-label="Clear product search"
+                  className="text-[#2B1C1E]/50 hover:text-[#2B1C1E] ml-1.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center space-x-2.5 text-[10px] uppercase tracking-[0.2em]">
+              <label htmlFor="sort-collections" className="text-[#2B1C1E]/50">
+                Order:
+              </label>
+              <select
+                id="sort-collections"
+                value={sortBy}
+                onChange={(e) => onSelectSort(e.target.value as SortOption)}
+                className="bg-transparent border border-[#2B1C1E]/20 px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E] focus:outline-none focus:border-[#2B1C1E]"
               >
-                <span>{cat}</span>
-                <span className="ao-num text-[9px] text-[#9A6058]">({count})</span>
-              </button>
-            );
-          })}
+                <option value="curated">Curated Sequence</option>
+                <option value="price-asc">Valuation: Low to High</option>
+                <option value="price-desc">Valuation: High to Low</option>
+              </select>
+            </div>
+          </div>
         </div>
 
-        <div className="flex items-center space-x-3 text-[10px] uppercase tracking-[0.2em]">
-          <label htmlFor="sort-collections" className="text-[#2B1C1E]/50">
-            Order:
-          </label>
-          <select
-            id="sort-collections"
-            value={sortBy}
-            onChange={(e) => onSelectSort(e.target.value as SortOption)}
-            className="bg-transparent border border-[#2B1C1E]/20 px-3 py-1.5 text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E] focus:outline-none focus:border-[#2B1C1E]"
-          >
-            <option value="curated">Curated Sequence</option>
-            <option value="price-asc">Valuation: Low to High</option>
-            <option value="price-desc">Valuation: High to Low</option>
-          </select>
-        </div>
+        {isSearching && (
+          <div className="flex items-center justify-between text-[11px] text-[#2B1C1E]/70 pt-1">
+            <span>
+              Showing matches across all categories for{' '}
+              <strong className="text-[#2B1C1E]">“{inlineQuery.trim()}”</strong> ({orderedProducts.length}{' '}
+              found)
+            </span>
+            <button
+              type="button"
+              onClick={() => setInlineQuery('')}
+              className="text-[10px] uppercase tracking-[0.18em] text-[#9A6058] underline underline-offset-4 hover:text-[#2B1C1E]"
+            >
+              Reset Search
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Staggered Asymmetric Grid */}
       {visibleProducts.length === 0 ? (
         <div className="border border-[#2B1C1E]/12 bg-[#FDF8F7] py-16 px-6 text-center space-y-3">
           <p className="font-serif text-2xl font-light text-[#2B1C1E]">
-            No pieces in {selectedCategory} yet
+            {isSearching ? `No pieces match “${inlineQuery.trim()}”` : `No pieces in ${selectedCategory} yet`}
           </p>
           <p className="text-xs text-[#2B1C1E]/65">
-            Explore another category or view our complete curated edit.
+            {isSearching
+              ? 'Try another keyword like ring, necklace, butterfly, or pearl.'
+              : 'Explore another category or view our complete curated edit.'}
           </p>
           <button
             type="button"
-            onClick={() => onSelectCategory('All')}
+            onClick={() => {
+              setInlineQuery('');
+              onSelectCategory('All');
+            }}
             className="mt-2 inline-block border border-[#2B1C1E] px-5 py-2.5 text-[10px] uppercase tracking-[0.2em] hover:bg-[#2B1C1E] hover:text-[#FAF1F0] transition-colors"
           >
             View All Pieces

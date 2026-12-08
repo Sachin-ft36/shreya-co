@@ -5,7 +5,7 @@ import { AtelierLoader } from './components/AtelierLoader';
 import { AtelierModal } from './components/AtelierModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
-import { CollectionsGrid } from './components/CollectionsGrid';
+import { buildTrendingProducts, CollectionsGrid } from './components/CollectionsGrid';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeritageSection } from './components/HeritageSection';
@@ -66,10 +66,8 @@ export default function App() {
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
 
-  // Catalog Filtering, Sorting & Per-Card Metal Selection
-  const [selectedCategory, setSelectedCategory] = useState<Category>(() =>
-    PRODUCTS.some((p) => p.category === 'Rings') ? 'Rings' : 'Necklaces'
-  );
+  // Catalog Filtering, Sorting & Per-Card Metal Selection (Trend active first)
+  const [selectedCategory, setSelectedCategory] = useState<Category>('Trend');
   const [sortBy, setSortBy] = useState<SortOption>('curated');
   const [cardMetals, setCardMetals] = useState<Record<number, MetalFinish>>({});
 
@@ -179,13 +177,7 @@ export default function App() {
   // Load live catalog from Supabase if configured
   useEffect(() => {
     void fetchLiveProducts().then((live) => {
-      if (live && live.length > 0) {
-        setProducts(live);
-        const preferred = (['Rings', 'Necklaces', 'Earrings', 'Bracelets'] as const).find((cat) =>
-          live.some((p) => p.category === cat)
-        );
-        if (preferred) setSelectedCategory(preferred);
-      }
+      if (live && live.length > 0) setProducts(live);
     });
   }, []);
 
@@ -497,7 +489,9 @@ export default function App() {
   // Derived Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
     const base =
-      selectedCategory === 'All'
+      selectedCategory === 'Trend'
+        ? buildTrendingProducts(products)
+        : selectedCategory === 'All'
         ? [...products]
         : products.filter((p) => p.category === selectedCategory);
     if (sortBy === 'price-asc') {
