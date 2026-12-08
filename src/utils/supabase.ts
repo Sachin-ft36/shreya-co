@@ -41,7 +41,10 @@ function getConfig(): { url: string; anonKey: string } | null {
   const rawUrl = env?.VITE_SUPABASE_URL?.trim();
   const anonKey = env?.VITE_SUPABASE_ANON_KEY?.trim();
   if (!rawUrl || !anonKey) return null;
-  return { url: rawUrl.replace(/\/+$/, ''), anonKey };
+  return {
+    url: rawUrl.replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, ''),
+    anonKey
+  };
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -397,3 +400,4 @@ export async function updateOrderInDb(
     body: JSON.stringify(body)
   });
 }
+
