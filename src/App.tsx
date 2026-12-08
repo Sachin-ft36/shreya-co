@@ -29,6 +29,7 @@ import {
   JournalArticle,
   MetalFinish,
   OrderStatusStep,
+  PaymentMeta,
   PaymentMethod,
   PlacedOrder,
   Product,
@@ -554,11 +555,13 @@ export default function App() {
     address,
     paymentMethod,
     paymentSummary,
+    paymentMeta,
     estimatedDelivery
   }: {
     address: DeliveryAddress;
     paymentMethod: PaymentMethod;
     paymentSummary: string;
+    paymentMeta?: PaymentMeta;
     estimatedDelivery: string;
   }): PlacedOrder => {
     const orderId = `SC-2026-${Math.floor(1000 + Math.random() * 8999)}`;
@@ -579,6 +582,7 @@ export default function App() {
       promoCode: appliedDiscountPct > 0 ? clientCode.trim().toUpperCase() : undefined,
       paymentMethod,
       paymentSummary,
+      paymentMeta,
       address,
       giftWrap,
       giftNote

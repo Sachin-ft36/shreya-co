@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Check,
-  CreditCard,
   Gift,
-  Landmark,
   Lock,
   MapPin,
   MessageSquare,
@@ -20,12 +18,14 @@ import {
   CartItem,
   CurrencyCode,
   DeliveryAddress,
+  PaymentMeta,
   PaymentMethod,
   PlacedOrder,
   ShiprocketMeta
 } from '../types/storefront';
 import { getEstimatedDeliveryLabel, lookupIndianPincode } from '../utils/delivery';
 import { formatPrice, handleImgError } from '../utils/pricing';
+import { payWithRazorpay } from '../utils/razorpay';
 import { syncOrderToShiprocket } from '../utils/shiprocket';
 import { saveOrderToDb } from '../utils/supabase';
 import { getWhatsAppOrderUrl, printShippingLabel } from '../utils/whatsapp';
@@ -52,17 +52,16 @@ interface CheckoutModalProps {
     address: DeliveryAddress;
     paymentMethod: PaymentMethod;
     paymentSummary: string;
+    paymentMeta?: PaymentMeta;
     estimatedDelivery: string;
   }) => PlacedOrder;
   onUpdateOrderShiprocket: (orderId: string, meta: ShiprocketMeta) => void;
   onOpenOrders: () => void;
 }
 
-const POPULAR_BANKS = ['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Kotak Mahindra'];
-
 /**
  * Full-featured Pan-India luxury e-commerce checkout flow:
- * 01. Delivery Address & PIN Code ETA -> 02. Payment Method -> 03. Review & Place Order -> Confirmation.
+ * 01. Delivery Address & PIN Code ETA -> 02. Razorpay / COD -> 03. Review & Pay -> Confirmation.
  */
 export function CheckoutModal({
   open,
@@ -88,13 +87,6 @@ export function CheckoutModal({
   const [step, setStep] = useState<'address' | 'payment' | 'review' | 'confirmed'>('address');
   const [address, setAddress] = useState<DeliveryAddress>(initialAddress);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
-  const [upiId, setUpiId] = useState('');
-  const [upiApp, setUpiApp] = useState<'Google Pay' | 'PhonePe' | 'Paytm' | 'BHIM UPI'>('Google Pay');
-  const [cardHolder, setCardHolder] = useState('');
-  const [cardNumber, setCardNumber] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
-  const [selectedBank, setSelectedBank] = useState(POPULAR_BANKS[0]);
   const [formError, setFormError] = useState('');
   const [isPlacing, setIsPlacing] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<PlacedOrder | null>(null);
@@ -156,67 +148,59 @@ export function CheckoutModal({
   };
 
   const buildPaymentSummary = (): { ok: boolean; summary: string; error?: string } => {
-    if (paymentMethod === 'upi') {
-      const cleanUpi = upiId.trim();
-      if (cleanUpi && !cleanUpi.includes('@')) {
-        return { ok: false, summary: '', error: 'Enter a valid UPI ID (e.g. name@okaxis) or leave blank for quick app prompt.' };
-      }
+    if (paymentMethod === 'cod') {
       return {
         ok: true,
-        summary: cleanUpi ? `${upiApp} (${cleanUpi})` : `${upiApp} (Instant UPI Request)`
-      };
-    }
-    if (paymentMethod === 'card') {
-      const digits = cardNumber.replace(/\D/g, '');
-      if (digits.length < 12) {
-        return { ok: false, summary: '', error: 'Please enter a valid 12–16 digit card number (test/demo).' };
-      }
-      if (!/^\d{2}\/\d{2}$/.test(cardExpiry.trim())) {
-        return { ok: false, summary: '', error: 'Enter card expiry in MM/YY format.' };
-      }
-      if (cardCvv.replace(/\D/g, '').length < 3) {
-        return { ok: false, summary: '', error: 'Enter 3 or 4 digit security code.' };
-      }
-      return {
-        ok: true,
-        summary: `Card ending •••• ${digits.slice(-4)}`
-      };
-    }
-    if (paymentMethod === 'netbanking') {
-      return {
-        ok: true,
-        summary: `Net Banking · ${selectedBank}`
+        summary: 'Cash on Delivery (COD)'
       };
     }
     return {
       ok: true,
-      summary: 'Pay on Insured Delivery (OTP + Photo-ID Handover)'
+      summary: 'Online Payment via Razorpay (UPI · Cards · NetBanking)'
     };
   };
 
   const handlePaymentNext = (e: React.FormEvent) => {
     e.preventDefault();
-    const check = buildPaymentSummary();
-    if (!check.ok) {
-      setFormError(check.error || 'Please verify payment details.');
-      return;
-    }
     setFormError('');
     setStep('review');
   };
 
   const handleConfirmAndPlaceOrder = async () => {
-    const check = buildPaymentSummary();
-    if (!check.ok) {
-      setFormError(check.error || 'Please review payment details.');
-      setStep('payment');
-      return;
-    }
+    setFormError('');
     setIsPlacing(true);
+
+    let paymentSummary = 'Cash on Delivery (COD)';
+    let paymentMeta: PaymentMeta = { provider: 'cod', verified: false };
+
+    if (paymentMethod !== 'cod') {
+      const rzp = await payWithRazorpay({
+        items,
+        address,
+        promoCode: appliedDiscountPct > 0 ? clientCode : undefined,
+        receipt: `sc-${Date.now()}`
+      });
+
+      if (!rzp.ok) {
+        setIsPlacing(false);
+        setFormError(rzp.error || 'Online payment was not completed. Please try again or choose COD.');
+        return;
+      }
+
+      paymentSummary = `Paid Online (Razorpay · ${rzp.razorpayPaymentId})`;
+      paymentMeta = {
+        provider: 'razorpay',
+        verified: true,
+        razorpayOrderId: rzp.razorpayOrderId,
+        razorpayPaymentId: rzp.razorpayPaymentId
+      };
+    }
+
     const created = onPlaceOrder({
       address,
       paymentMethod,
-      paymentSummary: check.summary,
+      paymentSummary,
+      paymentMeta,
       estimatedDelivery
     });
     const shiprocketMeta = await syncOrderToShiprocket(created);
@@ -232,17 +216,6 @@ export function CheckoutModal({
     } catch {
       // popup blocker fallback
     }
-  };
-
-  const formatCardInput = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 16);
-    return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-  };
-
-  const formatExpiryInput = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 4);
-    if (digits.length <= 2) return digits;
-    return `${digits.slice(0, 2)}/${digits.slice(2)}`;
   };
 
   const gstIncludedInr = Math.round((totalInr * 3) / 103);
@@ -776,214 +749,68 @@ export function CheckoutModal({
 
                   {/* Payment Options */}
                   <div className="space-y-3">
-                    {/* 1. UPI */}
-                    <div
-                      className={`border p-4 transition-colors ${
-                        paymentMethod === 'upi'
+                    {/* 1. Online Payment via Razorpay */}
+                    <label
+                      className={`border p-4 transition-colors flex items-center justify-between cursor-pointer ${
+                        paymentMethod !== 'cod'
                           ? 'border-[#2B1C1E] bg-[#FDF8F7]'
                           : 'border-[#2B1C1E]/18 bg-[#FAF1F0]'
                       }`}
                     >
-                      <label className="flex items-center justify-between cursor-pointer">
-                        <div className="flex items-center space-x-3">
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            checked={paymentMethod === 'upi'}
-                            onChange={() => setPaymentMethod('upi')}
-                            className="accent-[#2B1C1E]"
-                          />
-                          <Smartphone className="w-4 h-4 text-[#9A6058]" />
-                          <div>
-                            <span className="text-xs font-medium uppercase tracking-[0.16em] block">
-                              UPI (Google Pay · PhonePe · Paytm · BHIM)
-                            </span>
-                            <span className="text-[11px] text-[#2B1C1E]/60">
-                              Zero convenience fee · Instant authorization
-                            </span>
-                          </div>
-                        </div>
-                        <span className="text-[9px] uppercase tracking-[0.2em] bg-[#F3E4E2] px-2 py-1 text-[#9A6058]">
-                          Recommended
-                        </span>
-                      </label>
-
-                      {paymentMethod === 'upi' && (
-                        <div className="mt-4 pt-3 border-t border-[#2B1C1E]/10 space-y-3">
-                          <div className="flex flex-wrap gap-2">
-                            {(['Google Pay', 'PhonePe', 'Paytm', 'BHIM UPI'] as const).map((app) => (
-                              <button
-                                key={app}
-                                type="button"
-                                onClick={() => setUpiApp(app)}
-                                className={`px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] border ${
-                                  upiApp === app
-                                    ? 'border-[#2B1C1E] bg-[#2B1C1E] text-[#FAF1F0]'
-                                    : 'border-[#2B1C1E]/20 text-[#2B1C1E]/75'
-                                }`}
-                              >
-                                {app}
-                              </button>
-                            ))}
-                          </div>
-                          <input
-                            type="text"
-                            value={upiId}
-                            onChange={(e) => setUpiId(e.target.value)}
-                            placeholder="Optional UPI ID (e.g. shreya@okhdfcbank) — or pay via app prompt"
-                            className="w-full border border-[#2B1C1E]/25 bg-[#FAF1F0] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 2. Credit / Debit Card */}
-                    <div
-                      className={`border p-4 transition-colors ${
-                        paymentMethod === 'card'
-                          ? 'border-[#2B1C1E] bg-[#FDF8F7]'
-                          : 'border-[#2B1C1E]/18 bg-[#FAF1F0]'
-                      }`}
-                    >
-                      <label className="flex items-center space-x-3 cursor-pointer">
+                      <div className="flex items-center space-x-3">
                         <input
                           type="radio"
                           name="paymentMethod"
-                          checked={paymentMethod === 'card'}
-                          onChange={() => setPaymentMethod('card')}
+                          checked={paymentMethod !== 'cod'}
+                          onChange={() => setPaymentMethod('upi')}
                           className="accent-[#2B1C1E]"
                         />
-                        <CreditCard className="w-4 h-4 text-[#9A6058]" />
+                        <Smartphone className="w-4 h-4 text-[#9A6058]" />
                         <div>
                           <span className="text-xs font-medium uppercase tracking-[0.16em] block">
-                            Credit / Debit Card
+                            Pay Online (UPI · Cards · NetBanking)
                           </span>
                           <span className="text-[11px] text-[#2B1C1E]/60">
-                            Visa · Mastercard · RuPay · American Express
+                            Google Pay · PhonePe · Paytm · Visa · Mastercard · RuPay via Razorpay
                           </span>
                         </div>
-                      </label>
+                      </div>
+                      <span className="text-[9px] uppercase tracking-[0.2em] bg-[#F3E4E2] px-2 py-1 text-[#9A6058] flex-shrink-0">
+                        Instant
+                      </span>
+                    </label>
 
-                      {paymentMethod === 'card' && (
-                        <div className="mt-4 pt-3 border-t border-[#2B1C1E]/10 space-y-3">
-                          <input
-                            type="text"
-                            value={cardHolder}
-                            onChange={(e) => setCardHolder(e.target.value)}
-                            placeholder="Name on Card"
-                            className="w-full border border-[#2B1C1E]/25 bg-[#FAF1F0] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
-                          />
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={cardNumber}
-                            onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
-                            placeholder="Card Number (e.g. 4242 4242 4242 4242)"
-                            className="ao-num w-full border border-[#2B1C1E]/25 bg-[#FAF1F0] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
-                          />
-                          <div className="grid grid-cols-2 gap-3">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={cardExpiry}
-                              onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
-                              placeholder="MM/YY"
-                              className="ao-num border border-[#2B1C1E]/25 bg-[#FAF1F0] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
-                            />
-                            <input
-                              type="password"
-                              inputMode="numeric"
-                              maxLength={4}
-                              value={cardCvv}
-                              onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                              placeholder="CVV"
-                              className="ao-num border border-[#2B1C1E]/25 bg-[#FAF1F0] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 3. Net Banking */}
-                    <div
-                      className={`border p-4 transition-colors ${
-                        paymentMethod === 'netbanking'
-                          ? 'border-[#2B1C1E] bg-[#FDF8F7]'
-                          : 'border-[#2B1C1E]/18 bg-[#FAF1F0]'
-                      }`}
-                    >
-                      <label className="flex items-center space-x-3 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="paymentMethod"
-                          checked={paymentMethod === 'netbanking'}
-                          onChange={() => setPaymentMethod('netbanking')}
-                          className="accent-[#2B1C1E]"
-                        />
-                        <Landmark className="w-4 h-4 text-[#9A6058]" />
-                        <div>
-                          <span className="text-xs font-medium uppercase tracking-[0.16em] block">
-                            Net Banking (High-Value Jewellery RTGS / IMPS)
-                          </span>
-                          <span className="text-[11px] text-[#2B1C1E]/60">
-                            HDFC · ICICI · SBI · Axis · Kotak
-                          </span>
-                        </div>
-                      </label>
-
-                      {paymentMethod === 'netbanking' && (
-                        <div className="mt-4 pt-3 border-t border-[#2B1C1E]/10 flex flex-wrap gap-2">
-                          {POPULAR_BANKS.map((bank) => (
-                            <button
-                              key={bank}
-                              type="button"
-                              onClick={() => setSelectedBank(bank)}
-                              className={`px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] border ${
-                                selectedBank === bank
-                                  ? 'border-[#2B1C1E] bg-[#2B1C1E] text-[#FAF1F0]'
-                                  : 'border-[#2B1C1E]/20 text-[#2B1C1E]/75'
-                              }`}
-                            >
-                              {bank}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* 4. Cash / Card on Delivery */}
-                    <div
-                      className={`border p-4 transition-colors ${
+                    {/* 2. Cash on Delivery */}
+                    <label
+                      className={`border p-4 transition-colors flex items-center space-x-3 cursor-pointer ${
                         paymentMethod === 'cod'
                           ? 'border-[#2B1C1E] bg-[#FDF8F7]'
                           : 'border-[#2B1C1E]/18 bg-[#FAF1F0]'
                       }`}
                     >
-                      <label className="flex items-center space-x-3 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="paymentMethod"
-                          checked={paymentMethod === 'cod'}
-                          onChange={() => setPaymentMethod('cod')}
-                          className="accent-[#2B1C1E]"
-                        />
-                        <Building2 className="w-4 h-4 text-[#9A6058]" />
-                        <div>
-                          <span className="text-xs font-medium uppercase tracking-[0.16em] block">
-                            Pay on Insured Handover (UPI / Card / Cash)
-                          </span>
-                          <span className="text-[11px] text-[#2B1C1E]/60">
-                            Verify parcel seal + OTP at doorstep before payment
-                          </span>
-                        </div>
-                      </label>
-                    </div>
+                      <input
+                        type="radio"
+                        name="paymentMethod"
+                        checked={paymentMethod === 'cod'}
+                        onChange={() => setPaymentMethod('cod')}
+                        className="accent-[#2B1C1E]"
+                      />
+                      <Building2 className="w-4 h-4 text-[#9A6058]" />
+                      <div>
+                        <span className="text-xs font-medium uppercase tracking-[0.16em] block">
+                          Cash on Delivery (COD)
+                        </span>
+                        <span className="text-[11px] text-[#2B1C1E]/60">
+                          Pay via cash or UPI at your doorstep on delivery
+                        </span>
+                      </div>
+                    </label>
                   </div>
 
                   <p className="text-[10px] text-[#2B1C1E]/55 flex items-center space-x-2">
                     <Lock className="w-3.5 h-3.5 text-[#9A6058] flex-shrink-0" />
                     <span>
-                      Atelier Demo Checkout — simulates real brand placement &amp; order tracking without charging real money.
+                      256-bit SSL Encrypted · Online payments are verified by Razorpay before dispatch.
                     </span>
                   </p>
 
@@ -1055,7 +882,7 @@ export function CheckoutModal({
                         Est. Arrival: <strong className="font-medium text-[#2B1C1E]">{estimatedDelivery}</strong>
                       </p>
                       <p className="text-[#2B1C1E]/65 text-[11px]">
-                        OTP &amp; Photo-ID mandatory at delivery
+                        Standard Pan-India Express Delivery
                       </p>
                     </div>
                   </div>
@@ -1083,8 +910,12 @@ export function CheckoutModal({
                       className="ao-num flex-grow bg-[#2B1C1E] text-[#FAF1F0] py-4 text-[11px] uppercase tracking-[0.24em] font-medium hover:bg-[#9A6058] transition-colors disabled:opacity-70"
                     >
                       {isPlacing
-                        ? 'Securing Vault Allocation...'
-                        : `Place Order — ${formatPrice(totalInr, currency)}`}
+                        ? paymentMethod === 'cod'
+                          ? 'Placing Order...'
+                          : 'Connecting to Razorpay...'
+                        : paymentMethod === 'cod'
+                        ? `Place Order (COD) — ${formatPrice(totalInr, currency)}`
+                        : `Pay Now — ${formatPrice(totalInr, currency)}`}
                     </button>
                   </div>
                 </div>

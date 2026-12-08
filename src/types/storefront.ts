@@ -32,6 +32,13 @@ export interface ShiprocketMeta {
   error?: string;
 }
 
+export interface PaymentMeta {
+  provider: 'razorpay' | 'cod';
+  verified: boolean;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+}
+
 export interface PlacedOrder {
   orderId: string;
   placedAt: string;
@@ -46,6 +53,7 @@ export interface PlacedOrder {
   promoCode?: string;
   paymentMethod: PaymentMethod;
   paymentSummary: string;
+  paymentMeta?: PaymentMeta;
   address: DeliveryAddress;
   giftWrap: boolean;
   giftNote: string;
