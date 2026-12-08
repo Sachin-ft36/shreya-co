@@ -33,25 +33,8 @@ interface CollectionsGridProps {
   onOpenCart: () => void;
 }
 
-const CATEGORIES: Category[] = ['Trend', 'All', 'Rings', 'Necklaces', 'Earrings', 'Bracelets'];
-const STORE_CATEGORIES = ['Rings', 'Necklaces', 'Earrings', 'Bracelets'] as const;
+const CATEGORIES: Category[] = ['Rings', 'All', 'Necklaces', 'Earrings', 'Bracelets'];
 const HOMEPAGE_PAGE_SIZE = 6;
-
-/** Picks top 2 highest-priced in-stock pieces from every category, interleaved cleanly. */
-export function buildTrendingProducts(items: Product[]): Product[] {
-  const inStock = items.filter((p) => p.inStock !== false);
-  const pool = inStock.length > 0 ? inStock : items;
-  const picked: Product[] = [];
-
-  for (const cat of STORE_CATEGORIES) {
-    const topTwo = pool
-      .filter((p) => p.category === cat)
-      .sort((a, b) => b.basePriceInr - a.basePriceInr)
-      .slice(0, 2);
-    picked.push(...topTwo);
-  }
-  return interleaveByCategory(picked);
-}
 
 /** Mixes categories round-robin so 'All' never shows 20 of one category in a row. */
 export function interleaveByCategory(items: Product[]): Product[] {
@@ -483,8 +466,6 @@ export function CollectionsGrid({
     setVisibleCount(HOMEPAGE_PAGE_SIZE);
   }, [selectedCategory, sortBy, inlineQuery]);
 
-  const trendingCount = useMemo(() => buildTrendingProducts(allProducts).length, [allProducts]);
-
   const orderedProducts = useMemo(() => {
     const q = inlineQuery.trim().toLowerCase();
     if (q) {
@@ -537,12 +518,8 @@ export function CollectionsGrid({
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             {CATEGORIES.map((cat) => {
               const count =
-                cat === 'Trend'
-                  ? trendingCount
-                  : cat === 'All'
-                  ? allProducts.length
-                  : allProducts.filter((p) => p.category === cat).length;
-              if (cat !== 'Trend' && cat !== 'All' && count === 0 && selectedCategory !== cat) {
+                cat === 'All' ? allProducts.length : allProducts.filter((p) => p.category === cat).length;
+              if (cat !== 'All' && count === 0 && selectedCategory !== cat) {
                 return null;
               }
               const isSelected = !isSearching && selectedCategory === cat;
