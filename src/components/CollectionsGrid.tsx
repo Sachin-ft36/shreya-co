@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Heart, Minus, Plus, Star } from 'lucide-react';
 import { METAL_OPTIONS } from '../data/catalog';
 import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
@@ -34,6 +34,36 @@ interface CollectionsGridProps {
 }
 
 const CATEGORIES: Category[] = ['All', 'Rings', 'Earrings', 'Bracelets', 'Necklaces'];
+const HOMEPAGE_PAGE_SIZE = 6;
+
+/** Mixes categories round-robin so 'All' never shows 20 of one category in a row. */
+export function interleaveByCategory(items: Product[]): Product[] {
+  const buckets = new Map<string, Product[]>([
+    ['Rings', []],
+    ['Necklaces', []],
+    ['Earrings', []],
+    ['Bracelets', []]
+  ]);
+  for (const item of items) {
+    const list = buckets.get(item.category);
+    if (list) list.push(item);
+    else buckets.set(item.category, [item]);
+  }
+  const mixed: Product[] = [];
+  let round = 0;
+  let hasMore = true;
+  while (hasMore) {
+    hasMore = false;
+    for (const list of buckets.values()) {
+      if (round < list.length) {
+        mixed.push(list[round]);
+        hasMore = true;
+      }
+    }
+    round += 1;
+  }
+  return mixed;
+}
 
 interface ProductVitrineCardProps {
   prod: Product;
@@ -429,6 +459,22 @@ export function CollectionsGrid({
   onUpdateCartQty,
   onOpenCart
 }: CollectionsGridProps) {
+  const [visibleCount, setVisibleCount] = useState<number>(HOMEPAGE_PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(HOMEPAGE_PAGE_SIZE);
+  }, [selectedCategory, sortBy]);
+
+  const orderedProducts = useMemo(() => {
+    if (selectedCategory === 'All' && sortBy === 'curated') {
+      return interleaveByCategory(filteredProducts);
+    }
+    return filteredProducts;
+  }, [filteredProducts, selectedCategory, sortBy]);
+
+  const visibleProducts = orderedProducts.slice(0, visibleCount);
+  const remainingCount = Math.max(0, orderedProducts.length - visibleProducts.length);
+
   return (
     <section
       id="collections"
@@ -445,7 +491,7 @@ export function CollectionsGrid({
           </h2>
         </div>
         <p className="text-xs text-[#2B1C1E]/70 max-w-sm font-light leading-relaxed">
-          Cast in numbered batches across our Prayagraj and Mumbai ateliers. Select an alloy finish on any plate to preview proportion and GST-inclusive valuation.
+          Anti-tarnish, skin-safe fashion jewellery curated in clean seasonal edits. Select a finish on any piece to preview tone and price.
         </p>
       </div>
 
@@ -492,33 +538,91 @@ export function CollectionsGrid({
       </div>
 
       {/* Staggered Asymmetric Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 lg:gap-x-12 gap-y-16">
-        {filteredProducts.map((prod, index) => {
-          const selectedMetal = cardMetals[prod.id] || '18k Yellow Gold';
-          const defaultKey = `${prod.id}|${selectedMetal}|${prod.sizes[0]}`;
-          const cartItemInBag = cartItems.find(
-            (item) => item.key === defaultKey || (item.id === prod.id && item.metal === selectedMetal)
-          );
-          return (
-            <ProductVitrineCard
-              key={prod.id}
-              prod={prod}
-              index={index}
-              isWishlisted={wishlist.includes(prod.id)}
-              selectedMetal={selectedMetal}
-              cartItemInBag={cartItemInBag}
-              currency={currency}
-              onSelectCardMetal={onSelectCardMetal}
-              onToggleWishlist={onToggleWishlist}
-              onOpenQuickView={onOpenQuickView}
-              onAddToCart={onAddToCart}
-              onBuyNow={onBuyNow}
-              onUpdateCartQty={onUpdateCartQty}
-              onOpenCart={onOpenCart}
-            />
-          );
-        })}
-      </div>
+      {visibleProducts.length === 0 ? (
+        <div className="border border-[#2B1C1E]/12 bg-[#FDF8F7] py-16 px-6 text-center space-y-3">
+          <p className="font-serif text-2xl font-light text-[#2B1C1E]">
+            No pieces in {selectedCategory} yet
+          </p>
+          <p className="text-xs text-[#2B1C1E]/65">
+            Explore another category or view our complete curated edit.
+          </p>
+          <button
+            type="button"
+            onClick={() => onSelectCategory('All')}
+            className="mt-2 inline-block border border-[#2B1C1E] px-5 py-2.5 text-[10px] uppercase tracking-[0.2em] hover:bg-[#2B1C1E] hover:text-[#FAF1F0] transition-colors"
+          >
+            View All Pieces
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-x-8 lg:gap-x-12 gap-y-16">
+          {visibleProducts.map((prod, index) => {
+            const selectedMetal = cardMetals[prod.id] || '18k Yellow Gold';
+            const defaultKey = `${prod.id}|${selectedMetal}|${prod.sizes[0]}`;
+            const cartItemInBag = cartItems.find(
+              (item) => item.key === defaultKey || (item.id === prod.id && item.metal === selectedMetal)
+            );
+            return (
+              <ProductVitrineCard
+                key={prod.id}
+                prod={prod}
+                index={index}
+                isWishlisted={wishlist.includes(prod.id)}
+                selectedMetal={selectedMetal}
+                cartItemInBag={cartItemInBag}
+                currency={currency}
+                onSelectCardMetal={onSelectCardMetal}
+                onToggleWishlist={onToggleWishlist}
+                onOpenQuickView={onOpenQuickView}
+                onAddToCart={onAddToCart}
+                onBuyNow={onBuyNow}
+                onUpdateCartQty={onUpdateCartQty}
+                onOpenCart={onOpenCart}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      {/* Clean Homepage Pagination Bar */}
+      {orderedProducts.length > HOMEPAGE_PAGE_SIZE && (
+        <div className="mt-16 pt-8 border-t border-[#2B1C1E]/10 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <span className="ao-num text-[11px] uppercase tracking-[0.2em] text-[#2B1C1E]/60">
+            Showing {visibleProducts.length} of {orderedProducts.length} pieces
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {remainingCount > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + HOMEPAGE_PAGE_SIZE)}
+                  className="bg-[#2B1C1E] text-[#FAF1F0] px-6 py-3 text-[10px] uppercase tracking-[0.22em] font-medium hover:bg-[#9A6058] transition-colors"
+                >
+                  Load {Math.min(HOMEPAGE_PAGE_SIZE, remainingCount)} More
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(orderedProducts.length)}
+                  className="border border-[#2B1C1E]/30 px-5 py-3 text-[10px] uppercase tracking-[0.22em] hover:border-[#2B1C1E] transition-colors"
+                >
+                  View All ({orderedProducts.length})
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setVisibleCount(HOMEPAGE_PAGE_SIZE);
+                  document.getElementById('collections')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="border border-[#2B1C1E]/30 px-5 py-3 text-[10px] uppercase tracking-[0.22em] hover:border-[#2B1C1E] transition-colors"
+              >
+                Show Less (Top {HOMEPAGE_PAGE_SIZE})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
