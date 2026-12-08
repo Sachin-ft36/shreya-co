@@ -1,12 +1,13 @@
 import { ArrowUpRight, Instagram } from 'lucide-react';
-import { HERO_SLIDES, INSTAGRAM_HANDLE, INSTAGRAM_URL } from '../data/catalog';
+import { INSTAGRAM_HANDLE, INSTAGRAM_URL } from '../data/catalog';
 import { useScrollParallax } from '../hooks/useScrollParallax';
 import { useSpringTilt } from '../hooks/useSpringTilt';
-import { CurrencyCode, MetalFinish, Product } from '../types/storefront';
+import { CurrencyCode, HeroSlide, MetalFinish, Product } from '../types/storefront';
 import { formatPrice, handleImgError } from '../utils/pricing';
 import { HallmarkGlyph } from './HallmarkGlyph';
 
 interface HeroSectionProps {
+  slides: HeroSlide[];
   heroSlideIdx: number;
   currentHeroProduct: Product;
   currency: CurrencyCode;
@@ -21,6 +22,7 @@ interface HeroSectionProps {
  * with studio softbox sheen and elevated floating dossier plaque.
  */
 export function HeroSection({
+  slides,
   heroSlideIdx,
   currentHeroProduct,
   currency,
@@ -29,7 +31,8 @@ export function HeroSection({
   onOpenQuickView,
   onAddToCart
 }: HeroSectionProps) {
-  const currentHeroSlide = HERO_SLIDES[heroSlideIdx];
+  const activeIdx = slides.length > 0 ? heroSlideIdx % slides.length : 0;
+  const currentHeroSlide = slides[activeIdx];
   const { ref: parallaxRef, offsetY: heroParallaxY } = useScrollParallax<HTMLElement>(26);
   const { tilt, bind } = useSpringTilt({
     maxDeg: 3.4,
@@ -71,7 +74,7 @@ export function HeroSection({
             style={{ animationDelay: '1200ms' }}
             className="ao-hero-stagger text-sm md:text-[15px] font-light text-[#2B1C1E]/80 leading-[1.75] max-w-md"
           >
-            Hand-cast in recycled 750 solid gold and traceable laboratory-grown stones. Quiet architectural silhouettes proportioned for decades of daily permanence across India.
+            Anti-tarnish, skin-safe fashion jewellery designed for effortless everyday layering. Lightweight statement silhouettes crafted for daily style across India.
           </p>
 
           <div
@@ -140,23 +143,23 @@ export function HeroSection({
 
             {/* Plane 2 (Mid Layer): Animated Photographic Vitrine */}
             <div className="relative w-full h-[520px] md:h-[660px] overflow-hidden border border-[#2B1C1E]/15 bg-[#ECD8D6] shadow-[0_30px_60px_-24px_rgba(43,28,30,0.28)] ao-hero-curtain">
-              {HERO_SLIDES.map((slide, idx) => (
+              {slides.map((slide, idx) => (
                 <div
                   key={slide.id}
-                  aria-hidden={idx !== heroSlideIdx}
-                  style={{ opacity: idx === heroSlideIdx ? 1 : 0 }}
+                  aria-hidden={idx !== activeIdx}
+                  style={{ opacity: idx === activeIdx ? 1 : 0 }}
                   className={`absolute inset-0 transition-opacity duration-1000 ease-out pointer-events-none ${
-                    idx === heroSlideIdx ? 'ao-ken-burns' : ''
+                    idx === activeIdx ? 'ao-ken-burns' : ''
                   }`}
                 >
                   <img
                     src={slide.image}
                     alt={slide.alt}
-                    loading={idx === heroSlideIdx ? 'eager' : 'lazy'}
+                    loading={idx === activeIdx ? 'eager' : 'lazy'}
                     onError={handleImgError}
                     style={{
                       transform:
-                        idx === heroSlideIdx
+                        idx === activeIdx
                           ? `scale(1.03) translate3d(${(tilt.shiftX * 0.9).toFixed(2)}px, ${(tilt.shiftY * 0.9).toFixed(2)}px, 0)`
                           : 'scale(1.06)'
                     }}
@@ -184,7 +187,7 @@ export function HeroSection({
               className="absolute top-6 right-6 z-20 flex items-center bg-[#FAF1F0]/92 backdrop-blur-md border border-[#2B1C1E]/15 shadow-[0_12px_28px_-10px_rgba(43,28,30,0.22)]"
               style={{ transform: 'translateZ(34px)' }}
             >
-              {HERO_SLIDES.map((slide, idx) => (
+              {slides.map((slide, idx) => (
                 <button
                   key={slide.id}
                   type="button"
@@ -193,7 +196,7 @@ export function HeroSection({
                     onSelectSlide(idx);
                   }}
                   className={`ao-num px-3.5 py-2 text-[10px] tracking-[0.2em] transition-colors ${
-                    idx === heroSlideIdx
+                    idx === activeIdx
                       ? 'bg-[#2B1C1E] text-[#FAF1F0] font-medium'
                       : 'text-[#2B1C1E]/65 hover:text-[#2B1C1E]'
                   }`}
@@ -208,41 +211,43 @@ export function HeroSection({
         </div>
 
         {/* Product info card — below image on mobile, overlaid bottom-left on sm+ */}
-        <div
-          className="sm:absolute sm:bottom-6 sm:left-6 sm:max-w-[330px] sm:z-20 bg-[#FAF1F0]/94 backdrop-blur-md p-5 sm:p-6 border border-[#2B1C1E]/15 shadow-[0_24px_48px_-16px_rgba(43,28,30,0.28)] mx-0"
-          style={{ transform: 'translateZ(42px)' }}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[10px] uppercase tracking-[0.28em] text-[#9A6058]">
-              {currentHeroSlide.eyebrow}
-            </span>
-            <span className="font-mono-spec text-[9px] text-[#2B1C1E]/45">
-              {currentHeroProduct.sku}
-            </span>
+        {currentHeroSlide && (
+          <div
+            className="sm:absolute sm:bottom-6 sm:left-6 sm:max-w-[330px] sm:z-20 bg-[#FAF1F0]/94 backdrop-blur-md p-5 sm:p-6 border border-[#2B1C1E]/15 shadow-[0_24px_48px_-16px_rgba(43,28,30,0.28)] mx-0"
+            style={{ transform: 'translateZ(42px)' }}
+          >
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[10px] uppercase tracking-[0.28em] text-[#9A6058]">
+                {currentHeroSlide.eyebrow}
+              </span>
+              <span className="font-mono-spec text-[9px] text-[#2B1C1E]/45">
+                {currentHeroProduct.sku}
+              </span>
+            </div>
+            <h2 className="font-serif text-xl font-normal mb-1.5 leading-snug">
+              {currentHeroSlide.title}
+            </h2>
+            <p className="text-xs text-[#2B1C1E]/70 mb-4 font-light leading-relaxed">
+              {currentHeroSlide.specLine}
+            </p>
+            <div className="flex items-center justify-between pt-2 border-t border-[#2B1C1E]/10">
+              <button
+                type="button"
+                onClick={() => onOpenQuickView(currentHeroProduct)}
+                className="ao-num text-[10px] uppercase tracking-[0.22em] font-medium underline underline-offset-4 hover:text-[#9A6058] transition-colors"
+              >
+                Inspect Piece — {formatPrice(currentHeroProduct.basePriceInr, currency)}
+              </button>
+              <button
+                type="button"
+                onClick={() => onAddToCart(currentHeroProduct)}
+                className="text-[10px] uppercase tracking-[0.2em] text-[#2B1C1E]/65 hover:text-[#2B1C1E]"
+              >
+                + Bag
+              </button>
+            </div>
           </div>
-          <h2 className="font-serif text-xl font-normal mb-1.5 leading-snug">
-            {currentHeroSlide.title}
-          </h2>
-          <p className="text-xs text-[#2B1C1E]/70 mb-4 font-light leading-relaxed">
-            {currentHeroSlide.specLine}
-          </p>
-          <div className="flex items-center justify-between pt-2 border-t border-[#2B1C1E]/10">
-            <button
-              type="button"
-              onClick={() => onOpenQuickView(currentHeroProduct)}
-              className="ao-num text-[10px] uppercase tracking-[0.22em] font-medium underline underline-offset-4 hover:text-[#9A6058] transition-colors"
-            >
-              Inspect Piece — {formatPrice(currentHeroProduct.basePriceInr, currency)}
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddToCart(currentHeroProduct)}
-              className="text-[10px] uppercase tracking-[0.2em] text-[#2B1C1E]/65 hover:text-[#2B1C1E]"
-            >
-              + Bag
-            </button>
-          </div>
-        </div>
+        )}
       </div>
     </section>
   );

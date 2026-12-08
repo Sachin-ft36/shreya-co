@@ -25,6 +25,7 @@ import {
   Category,
   CurrencyCode,
   DeliveryAddress,
+  HeroSlide,
   JournalArticle,
   MetalFinish,
   OrderStatusStep,
@@ -273,14 +274,47 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  // Top 3 New Arrivals for Hero Lookbook (prioritizes admin-added & "New" badged in-stock products)
+  const heroSlides = useMemo<HeroSlide[]>(() => {
+    const inStock = products.filter((p) => p.inStock !== false);
+    const pool = inStock.length > 0 ? inStock : products;
+    const newArrivals = pool.filter(
+      (p) => (p.badge || '').toLowerCase().includes('new') || p.id > 205
+    );
+
+    if (newArrivals.length === 0) return HERO_SLIDES;
+
+    const topIds = new Set(newArrivals.map((p) => p.id));
+    const orderedTop = [...newArrivals, ...pool.filter((p) => !topIds.has(p.id))].slice(0, 3);
+
+    return orderedTop.map((prod, idx) => {
+      const preset = HERO_SLIDES.find((s) => s.productId === prod.id);
+      return {
+        id: `plate-0${idx + 1}-${prod.id}`,
+        plateNumber: `0${idx + 1}`,
+        productId: prod.id,
+        eyebrow: prod.badge?.toLowerCase().includes('new') ? prod.badge : 'New Arrival',
+        title: prod.name,
+        specLine: preset?.specLine || prod.subtitle || prod.description,
+        image: prod.image1,
+        alt: `Shreya & Co. — ${prod.name}`
+      };
+    });
+  }, [products]);
+
+  const safeHeroSlideIdx = heroSlides.length > 0 ? heroSlideIdx % heroSlides.length : 0;
+  const currentHeroSlide = heroSlides[safeHeroSlideIdx];
+  const currentHeroProduct =
+    products.find((p) => p.id === currentHeroSlide?.productId) || products[0];
+
   // Gentle Hero Lookbook Auto-Rotation (pauses on hover/interaction)
   useEffect(() => {
-    if (heroPaused) return;
+    if (heroPaused || heroSlides.length <= 1) return;
     const timer = window.setInterval(() => {
-      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+      setHeroSlideIdx((prev) => (prev + 1) % heroSlides.length);
     }, 6800);
     return () => window.clearInterval(timer);
-  }, [heroPaused]);
+  }, [heroPaused, heroSlides.length]);
 
   // Keyboard shortcuts (Escape closes overlays, Cmd/Ctrl+K opens Search)
   useEffect(() => {
@@ -501,11 +535,6 @@ export default function App() {
   const checkoutDiscountInr = Math.round((checkoutSubtotalInr * appliedDiscountPct) / 100);
   const checkoutTotalInr = Math.max(0, checkoutSubtotalInr - checkoutDiscountInr);
 
-  // Hero Active Slide
-  const currentHeroSlide = HERO_SLIDES[heroSlideIdx];
-  const currentHeroProduct =
-    products.find((p) => p.id === currentHeroSlide.productId) || products[0];
-
   const applyPromoCode = (overrideCode?: string) => {
     const raw = overrideCode !== undefined ? overrideCode : clientCode;
     if (!raw.trim()) {
@@ -699,7 +728,8 @@ export default function App() {
 
       <main>
         <HeroSection
-          heroSlideIdx={heroSlideIdx}
+          slides={heroSlides}
+          heroSlideIdx={safeHeroSlideIdx}
           currentHeroProduct={currentHeroProduct}
           currency={currency}
           onSelectSlide={setHeroSlideIdx}
