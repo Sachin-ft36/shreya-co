@@ -18,10 +18,14 @@ export function formatWhatsAppOrderSlip(order: PlacedOrder): string {
     ? `\n🎁 *Gift Box Requested:* ${order.giftNote ? `"${order.giftNote}"` : 'Yes'}`
     : '';
 
+  const shiprocketPart = order.shiprocket?.shipmentId
+    ? `\n*SHIPROCKET SHIPMENT:* #${order.shiprocket.shipmentId}${order.shiprocket.awbCode ? ` (AWB: ${order.shiprocket.awbCode})` : ''}`
+    : '';
+
   return (
     `📦 *SHREYA & CO. — DISPATCH & COURIER ORDER SLIP*\n` +
     `========================================\n` +
-    `*ORDER ID:* #${order.orderId}\n` +
+    `*ORDER ID:* #${order.orderId}${shiprocketPart}\n` +
     `*DATE:* ${order.placedAt}\n` +
     `*ESTIMATED DELIVERY:* ${order.estimatedDelivery}\n\n` +
     `━━━━━━━━━━━━━━━━━━━━━━━━\n` +

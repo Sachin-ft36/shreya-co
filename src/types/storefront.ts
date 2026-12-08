@@ -20,6 +20,18 @@ export interface DeliveryAddress {
   addressType: AddressType;
 }
 
+export interface ShiprocketMeta {
+  synced: boolean;
+  shiprocketOrderId?: number;
+  shipmentId?: number;
+  awbCode?: string | null;
+  courierName?: string | null;
+  status?: string;
+  trackUrl?: string | null;
+  lastSyncedAt?: string;
+  error?: string;
+}
+
 export interface PlacedOrder {
   orderId: string;
   placedAt: string;
@@ -37,6 +49,7 @@ export interface PlacedOrder {
   address: DeliveryAddress;
   giftWrap: boolean;
   giftNote: string;
+  shiprocket?: ShiprocketMeta;
 }
 
 export interface Product {

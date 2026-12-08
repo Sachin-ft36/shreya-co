@@ -31,6 +31,7 @@ import {
   PlacedOrder,
   Product,
   SalonLocation,
+  ShiprocketMeta,
   SortOption
 } from './types/storefront';
 import { resolvePromoDiscount } from './utils/delivery';
@@ -536,6 +537,24 @@ export default function App() {
     triggerToast(`Updated live tracking for ${orderId}`);
   };
 
+  const updateOrderShiprocket = (
+    orderId: string,
+    shiprocket: ShiprocketMeta,
+    statusStep?: OrderStatusStep
+  ) => {
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.orderId === orderId
+          ? {
+              ...order,
+              shiprocket,
+              statusStep: statusStep !== undefined ? statusStep : order.statusStep
+            }
+          : order
+      )
+    );
+  };
+
   const cancelOrder = (orderId: string) => {
     setOrders((prev) =>
       prev.map((order) => (order.orderId === orderId ? { ...order, cancelled: true } : order))
@@ -743,6 +762,7 @@ export default function App() {
         onSetGiftWrap={setGiftWrap}
         onSetGiftNote={setGiftNote}
         onPlaceOrder={handlePlaceOrder}
+        onUpdateOrderShiprocket={updateOrderShiprocket}
         onOpenOrders={() => setOrdersOpen(true)}
       />
 
@@ -752,8 +772,10 @@ export default function App() {
         currency={currency}
         onClose={() => setOrdersOpen(false)}
         onAdvanceStatus={advanceOrderStatus}
+        onUpdateOrderShiprocket={updateOrderShiprocket}
         onCancelOrder={cancelOrder}
         onReorder={reorderPieces}
+        onNotify={triggerToast}
       />
 
       <WishlistDrawer

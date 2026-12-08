@@ -1,6 +1,8 @@
-import { MessageSquare, Package, Printer, RotateCcw, Truck, X } from 'lucide-react';
-import { CurrencyCode, OrderStatusStep, PlacedOrder } from '../types/storefront';
+import { useState } from 'react';
+import { ExternalLink, MessageSquare, Package, Printer, RefreshCw, RotateCcw, Truck, X } from 'lucide-react';
+import { CurrencyCode, OrderStatusStep, PlacedOrder, ShiprocketMeta } from '../types/storefront';
 import { formatPrice, handleImgError } from '../utils/pricing';
+import { fetchShiprocketTracking, syncOrderToShiprocket } from '../utils/shiprocket';
 import { getWhatsAppOrderUrl, printShippingLabel } from '../utils/whatsapp';
 import { HallmarkGlyph } from './HallmarkGlyph';
 
@@ -10,8 +12,10 @@ interface OrdersModalProps {
   currency: CurrencyCode;
   onClose: () => void;
   onAdvanceStatus: (orderId: string) => void;
+  onUpdateOrderShiprocket: (orderId: string, meta: ShiprocketMeta, statusStep?: OrderStatusStep) => void;
   onCancelOrder: (orderId: string) => void;
   onReorder: (order: PlacedOrder) => void;
+  onNotify: (msg: string) => void;
 }
 
 const TRACKING_STEPS = [
@@ -28,10 +32,35 @@ export function OrdersModal({
   currency,
   onClose,
   onAdvanceStatus,
+  onUpdateOrderShiprocket,
   onCancelOrder,
-  onReorder
+  onReorder,
+  onNotify
 }: OrdersModalProps) {
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+
   if (!open) return null;
+
+  const handleSyncShiprocket = async (order: PlacedOrder) => {
+    setBusyOrderId(order.orderId);
+    const meta = await syncOrderToShiprocket(order);
+    onUpdateOrderShiprocket(order.orderId, meta);
+    setBusyOrderId(null);
+    onNotify(meta.synced ? `Order ${order.orderId} pushed to Shiprocket` : meta.error || 'Shiprocket sync pending');
+  };
+
+  const handleRefreshTracking = async (order: PlacedOrder) => {
+    if (!order.shiprocket) return;
+    setBusyOrderId(order.orderId);
+    const res = await fetchShiprocketTracking(order.shiprocket);
+    setBusyOrderId(null);
+    if (res.ok && res.patch) {
+      onUpdateOrderShiprocket(order.orderId, { ...order.shiprocket, ...res.patch }, res.statusStep);
+      onNotify(`Tracking synced: ${res.patch.status}`);
+    } else {
+      onNotify(res.error || 'Unable to refresh tracking');
+    }
+  };
 
   return (
     <div
@@ -172,6 +201,69 @@ export function OrdersModal({
                     <p className="ao-num text-[#2B1C1E]/70">{order.address.phone}</p>
                   </div>
                 </div>
+
+                {/* Shiprocket Shipment Info */}
+                {!order.cancelled && (
+                  <div className="border border-[#2B1C1E]/12 bg-[#FAF1F0]/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    {order.shiprocket?.synced ? (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#2B1C1E]/80">
+                        <span className="font-mono-spec font-medium text-[#2B1C1E]">
+                          Shiprocket #{order.shiprocket.shipmentId ?? order.shiprocket.shiprocketOrderId}
+                        </span>
+                        {order.shiprocket.awbCode && (
+                          <span className="font-mono-spec text-[#9A6058]">
+                            AWB: {order.shiprocket.awbCode}
+                            {order.shiprocket.courierName ? ` · ${order.shiprocket.courierName}` : ''}
+                          </span>
+                        )}
+                        <span className="uppercase tracking-[0.14em] text-[10px] text-[#9A6058]">
+                          {order.shiprocket.status || 'NEW'}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-[#2B1C1E]/65">
+                        {order.shiprocket?.error || 'Not yet pushed to Shiprocket'}
+                      </span>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      {order.shiprocket?.synced ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyOrderId === order.orderId}
+                            onClick={() => handleRefreshTracking(order)}
+                            className="inline-flex items-center space-x-1 border border-[#2B1C1E]/25 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] hover:border-[#2B1C1E] disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${busyOrderId === order.orderId ? 'animate-spin' : ''}`} />
+                            <span>Refresh Track</span>
+                          </button>
+                          {order.shiprocket.trackUrl && (
+                            <a
+                              href={order.shiprocket.trackUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center space-x-1 bg-[#2B1C1E] text-[#FAF1F0] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] hover:bg-[#9A6058]"
+                            >
+                              <span>Track URL</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busyOrderId === order.orderId}
+                          onClick={() => handleSyncShiprocket(order)}
+                          className="inline-flex items-center space-x-1 bg-[#2B1C1E] text-[#FAF1F0] px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] hover:bg-[#9A6058] disabled:opacity-50"
+                        >
+                          <Truck className="w-3 h-3" />
+                          <span>{busyOrderId === order.orderId ? 'Syncing...' : 'Send to Shiprocket'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Actions */}
                 <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#2B1C1E]/10 justify-end">

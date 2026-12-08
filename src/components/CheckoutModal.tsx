@@ -21,10 +21,12 @@ import {
   CurrencyCode,
   DeliveryAddress,
   PaymentMethod,
-  PlacedOrder
+  PlacedOrder,
+  ShiprocketMeta
 } from '../types/storefront';
 import { getEstimatedDeliveryLabel, lookupIndianPincode } from '../utils/delivery';
 import { formatPrice, handleImgError } from '../utils/pricing';
+import { syncOrderToShiprocket } from '../utils/shiprocket';
 import { getWhatsAppOrderUrl, printShippingLabel } from '../utils/whatsapp';
 import { HallmarkGlyph } from './HallmarkGlyph';
 
@@ -51,6 +53,7 @@ interface CheckoutModalProps {
     paymentSummary: string;
     estimatedDelivery: string;
   }) => PlacedOrder;
+  onUpdateOrderShiprocket: (orderId: string, meta: ShiprocketMeta) => void;
   onOpenOrders: () => void;
 }
 
@@ -78,6 +81,7 @@ export function CheckoutModal({
   onSetGiftWrap,
   onSetGiftNote,
   onPlaceOrder,
+  onUpdateOrderShiprocket,
   onOpenOrders
 }: CheckoutModalProps) {
   const [step, setStep] = useState<'address' | 'payment' | 'review' | 'confirmed'>('address');
@@ -200,7 +204,7 @@ export function CheckoutModal({
     setStep('review');
   };
 
-  const handleConfirmAndPlaceOrder = () => {
+  const handleConfirmAndPlaceOrder = async () => {
     const check = buildPaymentSummary();
     if (!check.ok) {
       setFormError(check.error || 'Please review payment details.');
@@ -208,23 +212,24 @@ export function CheckoutModal({
       return;
     }
     setIsPlacing(true);
-    window.setTimeout(() => {
-      const created = onPlaceOrder({
-        address,
-        paymentMethod,
-        paymentSummary: check.summary,
-        estimatedDelivery
-      });
-      setConfirmedOrder(created);
-      setIsPlacing(false);
-      setStep('confirmed');
-      try {
-        const waUrl = getWhatsAppOrderUrl(created);
-        window.open(waUrl, '_blank');
-      } catch {
-        // popup blocker fallback
-      }
-    }, 850);
+    const created = onPlaceOrder({
+      address,
+      paymentMethod,
+      paymentSummary: check.summary,
+      estimatedDelivery
+    });
+    const shiprocketMeta = await syncOrderToShiprocket(created);
+    onUpdateOrderShiprocket(created.orderId, shiprocketMeta);
+    const enrichedOrder: PlacedOrder = { ...created, shiprocket: shiprocketMeta };
+    setConfirmedOrder(enrichedOrder);
+    setIsPlacing(false);
+    setStep('confirmed');
+    try {
+      const waUrl = getWhatsAppOrderUrl(enrichedOrder);
+      window.open(waUrl, '_blank');
+    } catch {
+      // popup blocker fallback
+    }
   };
 
   const formatCardInput = (raw: string) => {
@@ -353,6 +358,38 @@ export function CheckoutModal({
                     {confirmedOrder.estimatedDelivery}
                   </span>
                 </div>
+              </div>
+
+              {/* Shiprocket Auto-Dispatch Status Banner */}
+              <div
+                className={`border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+                  confirmedOrder.shiprocket?.synced
+                    ? 'border-[#2B1C1E]/25 bg-[#F3E4E2]/80'
+                    : 'border-[#BC8379]/40 bg-[#FAF1F0]'
+                }`}
+              >
+                <div className="flex items-center space-x-3">
+                  <span className="w-8 h-8 rounded-full bg-[#2B1C1E] text-[#FAF1F0] flex items-center justify-center flex-shrink-0">
+                    <Truck className="w-4 h-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-medium text-[#2B1C1E]">
+                      {confirmedOrder.shiprocket?.synced
+                        ? 'Synced Directly to Shiprocket Dispatch Queue'
+                        : 'Order Saved · Shiprocket Sync Pending'}
+                    </p>
+                    <p className="text-[11px] text-[#2B1C1E]/70 font-light">
+                      {confirmedOrder.shiprocket?.synced
+                        ? `Shipment ID #${confirmedOrder.shiprocket.shipmentId ?? '—'} · Shiprocket Order #${confirmedOrder.shiprocket.shiprocketOrderId ?? '—'} (${confirmedOrder.shiprocket.status || 'NEW'})`
+                        : confirmedOrder.shiprocket?.error || 'Connect Shiprocket keys in Vercel to push shipments automatically.'}
+                    </p>
+                  </div>
+                </div>
+                {confirmedOrder.shiprocket?.synced && (
+                  <span className="font-mono-spec text-[10px] uppercase tracking-[0.16em] px-2.5 py-1 bg-[#2B1C1E] text-[#FAF1F0] flex-shrink-0">
+                    Ready to Ship
+                  </span>
+                )}
               </div>
 
               {/* WhatsApp Slip Banner */}
