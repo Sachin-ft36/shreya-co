@@ -275,26 +275,32 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Top 3 New Arrivals for Hero Lookbook (prioritizes admin-added & "New" badged in-stock products)
+  // Hero Lookbook: 1 newest in-stock piece per populated category (Bracelets, Necklaces, Rings, Earrings -> 01..04)
   const heroSlides = useMemo<HeroSlide[]>(() => {
     const inStock = products.filter((p) => p.inStock !== false);
     const pool = inStock.length > 0 ? inStock : products;
-    const newArrivals = pool.filter(
-      (p) => (p.badge || '').toLowerCase().includes('new') || p.id > 205
-    );
+    const categoryOrder = ['Bracelets', 'Necklaces', 'Rings', 'Earrings'] as const;
 
-    if (newArrivals.length === 0) return HERO_SLIDES;
+    const perCategory: Product[] = [];
+    for (const cat of categoryOrder) {
+      const candidates = pool.filter((p) => p.category === cat);
+      if (candidates.length === 0) continue;
+      const featured =
+        candidates.find((p) => (p.badge || '').toLowerCase().includes('new') || p.id > 205) ||
+        candidates[0];
+      perCategory.push(featured);
+    }
 
-    const topIds = new Set(newArrivals.map((p) => p.id));
-    const orderedTop = [...newArrivals, ...pool.filter((p) => !topIds.has(p.id))].slice(0, 3);
+    if (perCategory.length <= 1) return HERO_SLIDES;
 
-    return orderedTop.map((prod, idx) => {
+    return perCategory.map((prod, idx) => {
       const preset = HERO_SLIDES.find((s) => s.productId === prod.id);
+      const tag = prod.badge?.toLowerCase().includes('new') ? prod.badge : 'New Arrival';
       return {
         id: `plate-0${idx + 1}-${prod.id}`,
         plateNumber: `0${idx + 1}`,
         productId: prod.id,
-        eyebrow: prod.badge?.toLowerCase().includes('new') ? prod.badge : 'New Arrival',
+        eyebrow: `${tag} · ${prod.category}`,
         title: prod.name,
         specLine: preset?.specLine || prod.subtitle || prod.description,
         image: prod.image1,
