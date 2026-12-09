@@ -1,5 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /admin
 
-Sitemap: https://shreyaandco.in/sitemap.xml
-
+Sitemap: https://www.shreyaco.com/sitemap.xml

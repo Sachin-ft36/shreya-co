@@ -1,7 +1,7 @@
 {
-  "name": "SHREYA & CO. — Fine Jewellery, Accessories & Lifestyle",
-  "short_name": "SHREYA & CO.",
-  "description": "Fine 18k solid gold jewellery, IGI-certified lab-grown diamond solitaires, and heirloom objects with insured Pan-India delivery.",
+  "name": "SHREYA & CO. (ShreyaCo) — Fashion Jewellery & Lifestyle",
+  "short_name": "ShreyaCo",
+  "description": "Anti-tarnish everyday fashion rings, necklaces, bracelets & earrings from Shreya & Co. (@shreyaco.1) with fast Pan-India delivery.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAF1F0",
@@ -15,4 +15,3 @@
     }
   ]
 }
-
