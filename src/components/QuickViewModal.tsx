@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Heart, MapPin, Minus, Plus, Ruler, X } from 'lucide-react';
 import { METAL_OPTIONS } from '../data/catalog';
 import { CurrencyCode, MetalFinish, Product } from '../types/storefront';
-import { lookupIndianPincode } from '../utils/delivery';
+import { fetchLiveIndianPincode, lookupIndianPincode } from '../utils/delivery';
 import { formatPrice, getAdjustedPriceInr, handleImgError } from '../utils/pricing';
 
 interface QuickViewModalProps {
@@ -46,14 +46,40 @@ export function QuickViewModal({
   onToggleWishlist
 }: QuickViewModalProps) {
   const [quantity, setQuantity] = useState(1);
-  const [pinInput, setPinInput] = useState('400001');
-  const [checkedPin, setCheckedPin] = useState('400001');
+  const [pinInput, setPinInput] = useState('');
+  const [checkedPin, setCheckedPin] = useState('');
+  const [livePinPlace, setLivePinPlace] = useState('');
+  const [pinChecking, setPinChecking] = useState(false);
   const [localImgIdx, setLocalImgIdx] = useState(0);
 
   useEffect(() => {
     setQuantity(1);
     setLocalImgIdx(0);
   }, [item?.id]);
+
+  useEffect(() => {
+    const cleaned = checkedPin.replace(/\D/g, '');
+    if (cleaned.length !== 6) {
+      setLivePinPlace('');
+      setPinChecking(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPinChecking(true);
+    void fetchLiveIndianPincode(cleaned).then((res) => {
+      if (cancelled) return;
+      setPinChecking(false);
+      if (res?.found && res.city) {
+        setLivePinPlace(`${res.city}${res.state ? `, ${res.state}` : ''}`);
+      } else {
+        setLivePinPlace('');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [checkedPin]);
 
   if (!item) return null;
 
@@ -276,8 +302,12 @@ export function QuickViewModal({
                     inputMode="numeric"
                     maxLength={6}
                     value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="PIN Code"
+                    onChange={(e) => {
+                      const next = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      setPinInput(next);
+                      if (next.length === 6) setCheckedPin(next);
+                    }}
+                    placeholder="Enter PIN"
                     className="ao-num w-24 border border-[#2B1C1E]/25 px-2.5 py-1 text-[11px] bg-[#FAF1F0] focus:outline-none focus:border-[#2B1C1E]"
                   />
                   <button
@@ -290,8 +320,12 @@ export function QuickViewModal({
                 </div>
               </div>
               <p className="text-[11px] text-[#2B1C1E]/75 font-light">
-                {pinResult.valid
-                  ? `Insured delivery to ${pinResult.city} (${checkedPin}) by ${pinResult.etaLabel} · Free Shipping`
+                {!checkedPin
+                  ? 'Enter your 6-digit PIN code to check Pan-India delivery ETA.'
+                  : pinChecking
+                  ? `Checking delivery for ${checkedPin}...`
+                  : pinResult.valid
+                  ? `Delivery to ${livePinPlace || pinResult.city || 'your PIN'} (${checkedPin}) by ${pinResult.etaLabel} · Free Shipping`
                   : pinResult.serviceNote}
               </p>
             </div>

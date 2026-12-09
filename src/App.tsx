@@ -126,9 +126,9 @@ export default function App() {
       phone: '',
       street: '',
       landmark: '',
-      pincode: '400001',
-      city: 'Mumbai',
-      state: 'Maharashtra',
+      pincode: '',
+      city: '',
+      state: '',
       addressType: 'Home'
     };
   });
