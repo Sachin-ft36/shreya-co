@@ -23,7 +23,7 @@ import {
   PlacedOrder,
   ShiprocketMeta
 } from '../types/storefront';
-import { getEstimatedDeliveryLabel, lookupIndianPincode } from '../utils/delivery';
+import { fetchLiveIndianPincode, getEstimatedDeliveryLabel, lookupIndianPincode } from '../utils/delivery';
 import { formatPrice, handleImgError } from '../utils/pricing';
 import { payWithRazorpay } from '../utils/razorpay';
 import { syncOrderToShiprocket } from '../utils/shiprocket';
@@ -88,6 +88,8 @@ export function CheckoutModal({
   const [address, setAddress] = useState<DeliveryAddress>(initialAddress);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [formError, setFormError] = useState('');
+  const [pinLookupState, setPinLookupState] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
+  const [pinArea, setPinArea] = useState('');
   const [isPlacing, setIsPlacing] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<PlacedOrder | null>(null);
 
@@ -96,10 +98,50 @@ export function CheckoutModal({
       setStep('address');
       setAddress(initialAddress);
       setFormError('');
+      setPinLookupState('idle');
+      setPinArea('');
       setIsPlacing(false);
       setConfirmedOrder(null);
     }
   }, [open, initialAddress]);
+
+  useEffect(() => {
+    const cleaned = address.pincode.replace(/\D/g, '');
+    if (cleaned.length !== 6) {
+      setPinLookupState('idle');
+      setPinArea('');
+      return;
+    }
+
+    let cancelled = false;
+    setPinLookupState('loading');
+    void fetchLiveIndianPincode(cleaned).then((live) => {
+      if (cancelled || !live) {
+        if (!cancelled) setPinLookupState('idle');
+        return;
+      }
+      if (!live.found) {
+        setPinLookupState('not_found');
+        setPinArea('');
+        return;
+      }
+      setPinLookupState('found');
+      setPinArea(live.area || '');
+      setAddress((prev) =>
+        prev.pincode === cleaned
+          ? {
+              ...prev,
+              city: live.city || prev.city,
+              state: live.state || prev.state
+            }
+          : prev
+      );
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [address.pincode]);
 
   if (!open) return null;
 
@@ -114,8 +156,8 @@ export function CheckoutModal({
     setAddress((prev) => ({
       ...prev,
       pincode: digitsOnly,
-      city: matched.valid ? matched.city : prev.city,
-      state: matched.valid ? matched.state : prev.state
+      city: matched.city || (digitsOnly.length < 6 ? prev.city : ''),
+      state: matched.state || (digitsOnly.length < 6 ? prev.state : '')
     }));
     setFormError('');
   };
@@ -610,16 +652,22 @@ export function CheckoutModal({
                   {address.pincode.length > 0 && (
                     <div
                       className={`px-3.5 py-2.5 border text-[11px] flex items-center space-x-2 ${
-                        pinStatus.valid
+                        pinLookupState === 'not_found'
+                          ? 'bg-[#F7EBE9] border-[#8B3A2B]/35 text-[#8B3A2B]'
+                          : pinStatus.valid
                           ? 'bg-[#F3E4E2] border-[#BC8379]/45 text-[#2B1C1E]'
                           : 'bg-[#FDF8F7] border-[#2B1C1E]/20 text-[#2B1C1E]/70'
                       }`}
                     >
                       <MapPin className="w-3.5 h-3.5 text-[#9A6058] flex-shrink-0" />
                       <span>
-                        {pinStatus.valid
-                          ? `${pinStatus.city}, ${pinStatus.state} · Estimated delivery by ${pinStatus.etaLabel}`
-                          : pinStatus.serviceNote}
+                        {!pinStatus.valid
+                          ? pinStatus.serviceNote
+                          : pinLookupState === 'loading'
+                          ? 'Detecting city & state from India Post PIN...'
+                          : pinLookupState === 'not_found'
+                          ? 'PIN code not found in India Post directory — please double-check or enter City/State manually.'
+                          : `${pinArea ? `${pinArea}, ` : ''}${address.city || pinStatus.city}${address.state || pinStatus.state ? `, ${address.state || pinStatus.state}` : ''} · Est. delivery by ${pinStatus.etaLabel}`}
                       </span>
                     </div>
                   )}

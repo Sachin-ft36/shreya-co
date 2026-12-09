@@ -46,7 +46,7 @@ export function getEstimatedDeliveryLabel(etaDays: number): string {
   });
 }
 
-/** Validates a 6-digit Indian PIN code and estimates insured transit hub & ETA. */
+/** Validates a 6-digit Indian PIN code and estimates transit hub & ETA. */
 export function lookupIndianPincode(rawPin: string): PincodeLookupResult {
   const cleaned = rawPin.replace(/\D/g, '');
   if (!/^[1-8]\d{5}$/.test(cleaned)) {
@@ -62,8 +62,8 @@ export function lookupIndianPincode(rawPin: string): PincodeLookupResult {
 
   const matched = PIN_PREFIX_MAP.find((entry) => cleaned.startsWith(entry.prefix));
   const etaDays = matched ? matched.etaDays : 4;
-  const city = matched ? matched.city : 'Pan-India Serviceable Zone';
-  const state = matched ? matched.state : 'India';
+  const city = matched ? matched.city : '';
+  const state = matched ? matched.state : '';
 
   return {
     valid: true,
@@ -73,9 +73,63 @@ export function lookupIndianPincode(rawPin: string): PincodeLookupResult {
     etaLabel: getEstimatedDeliveryLabel(etaDays),
     serviceNote:
       etaDays <= 2
-        ? 'Priority Atelier Vault Courier · Next/2-Day Insured Handover'
-        : 'Insured Pan-India Vault Transit · Free Shipping & OTP Handover'
+        ? 'Priority Express Courier · 2-Day Pan-India Delivery'
+        : 'Express Pan-India Courier · Free Shipping Available'
   };
+}
+
+export interface LivePincodeResult {
+  found: boolean;
+  city: string;
+  state: string;
+  area?: string;
+}
+
+const LIVE_PIN_CACHE = new Map<string, LivePincodeResult>();
+
+/** Fetches exact City, State & Area for any of India's 19,000+ PIN codes via India Post API. */
+export async function fetchLiveIndianPincode(rawPin: string): Promise<LivePincodeResult | null> {
+  const cleaned = rawPin.replace(/\D/g, '');
+  if (!/^[1-8]\d{5}$/.test(cleaned)) return null;
+
+  const cached = LIVE_PIN_CACHE.get(cleaned);
+  if (cached) return cached;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 4500);
+
+  try {
+    const res = await fetch(`https://api.postalpincode.in/pincode/${cleaned}`, {
+      signal: controller.signal
+    });
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as Array<{
+      Status?: string;
+      PostOffice?: Array<{ Name?: string; District?: string; Block?: string; State?: string }>;
+    }>;
+
+    const entry = Array.isArray(json) ? json[0] : undefined;
+    const po = entry?.PostOffice?.[0];
+    if (entry?.Status !== 'Success' || !po) {
+      return { found: false, city: '', state: '' };
+    }
+
+    const result: LivePincodeResult = {
+      found: true,
+      city: (po.District || po.Block || '').trim(),
+      state: (po.State || '').trim(),
+      area: po.Name?.trim()
+    };
+    if (result.city && result.state) {
+      LIVE_PIN_CACHE.set(cleaned, result);
+    }
+    return result;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 /** Evaluates supported privilege/promo codes and returns discount percentage. */
