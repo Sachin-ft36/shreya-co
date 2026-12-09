@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Eye, Heart, Minus, Plus, Search, Star, X } from 'lucide-react';
-import { METAL_OPTIONS } from '../data/catalog';
+import { useEffect, useMemo, useState } from 'react';
 import { useRevealOnScroll } from '../hooks/useRevealOnScroll';
 import { useSpringTilt } from '../hooks/useSpringTilt';
 import {
@@ -103,7 +102,6 @@ function ProductVitrineCard({
   const [touchStart, setTouchStart] = useState<number | null>(null);
 
   const images = [prod.image1, prod.image2, prod.image3, prod.image4].filter(Boolean) as string[];
-  const metalMeta = METAL_OPTIONS.find((m) => m.name === selectedMetal) || METAL_OPTIONS[0];
   const adjustedInr = getAdjustedPriceInr(prod.basePriceInr, selectedMetal);
   const defaultSize = prod.sizes[0];
 
@@ -157,7 +155,6 @@ function ProductVitrineCard({
               loading="lazy"
               onError={handleImgError}
               style={{
-                filter: metalMeta.filterCss,
                 transform: `scale(1.02) translate3d(${(tilt.shiftX * 0.45).toFixed(2)}px, ${(tilt.shiftY * 0.45).toFixed(2)}px, 0)`
               }}
               className="w-full h-full object-cover ao-ease-image"
@@ -360,7 +357,7 @@ function ProductVitrineCard({
               </h3>
             </button>
             <p className="text-xs text-[#2B1C1E]/60 font-light tracking-wide">
-              {metalMeta.short} · {prod.caratInfo}
+              {prod.caratInfo}
             </p>
           </div>
           <div className="flex flex-col items-end flex-shrink-0 pt-0.5">

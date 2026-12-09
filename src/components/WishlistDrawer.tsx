@@ -84,7 +84,7 @@ export function WishlistDrawer({
                         {prod.sku}
                       </span>
                       <h4 className="font-serif text-sm mb-0.5 truncate">{prod.name}</h4>
-                      <p className="text-[11px] text-[#2B1C1E]/60 mb-1.5">{chosenMetal}</p>
+                      <p className="text-[11px] text-[#2B1C1E]/60 mb-1.5">{prod.caratInfo}</p>
                       <span className="ao-num text-xs font-medium tracking-wider">
                         {formatPrice(priceInr, currency)}
                       </span>

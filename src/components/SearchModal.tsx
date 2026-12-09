@@ -70,7 +70,7 @@ export function SearchModal({
           <span className="text-[10px] uppercase tracking-[0.25em] text-[#2B1C1E]/45 mr-2">
             Quick Index:
           </span>
-          {['Ring', 'Necklace', 'Earrings', 'Gold Finish', 'Anti-Tarnish', 'Bracelet'].map((term) => (
+          {['Ring', 'Necklace', 'Earrings', 'Anti-Tarnish', 'Bracelet'].map((term) => (
             <button
               key={term}
               type="button"

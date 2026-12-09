@@ -428,7 +428,7 @@ export default function App() {
         }
       ];
     });
-    triggerToast(`Added ${product.name} (${metal}) to bag`);
+    triggerToast(`Added ${product.name} to bag`);
   };
 
   const handleBuyNow = (
@@ -921,7 +921,6 @@ export default function App() {
         wishlist={wishlist}
         currency={currency}
         onClose={() => setQuickViewItem(null)}
-        onSelectMetal={setQvMetal}
         onSelectSize={setQvSize}
         onSelectImageIdx={setQvImageIdx}
         onSelectTab={setQvTab}

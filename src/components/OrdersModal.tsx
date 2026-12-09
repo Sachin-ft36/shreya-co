@@ -179,7 +179,7 @@ export function OrdersModal({
                           </span>
                           <h4 className="font-serif text-sm truncate">{item.name}</h4>
                           <p className="text-[11px] text-[#2B1C1E]/65">
-                            {item.metal} · {item.size} · Qty {item.quantity}
+                            {item.size} · Qty {item.quantity}
                           </p>
                         </div>
                         <span className="ao-num text-xs font-medium flex-shrink-0">

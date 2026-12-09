@@ -260,8 +260,6 @@ export function CheckoutModal({
     }
   };
 
-  const gstIncludedInr = Math.round((totalInr * 3) / 103);
-
   return (
     <div
       className="fixed inset-0 z-50 bg-[#2B1C1E]/72 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
@@ -994,7 +992,7 @@ export function CheckoutModal({
                       <div className="flex-grow min-w-0">
                         <p className="font-serif text-sm truncate">{item.name}</p>
                         <p className="text-[10px] text-[#2B1C1E]/65">
-                          {item.metal} · {item.size} · Qty {item.quantity}
+                          {item.size} · Qty {item.quantity}
                         </p>
                       </div>
                       <span className="ao-num text-xs font-medium flex-shrink-0">
@@ -1046,12 +1044,8 @@ export function CheckoutModal({
                   <span>Subtotal</span>
                   <span className="ao-num">{formatPrice(subtotalInr, currency)}</span>
                 </div>
-                <div className="flex justify-between text-[#2B1C1E]/65 text-[11px]">
-                  <span>Included 3% Jewellery GST</span>
-                  <span className="ao-num">{formatPrice(gstIncludedInr, currency)}</span>
-                </div>
                 <div className="flex justify-between text-[#2B1C1E]/75">
-                  <span>Insured Pan-India Transit</span>
+                  <span>Pan-India Express Shipping</span>
                   <span className="text-[#9A6058] uppercase tracking-[0.16em] text-[10px] font-medium">
                     Complimentary
                   </span>
@@ -1069,7 +1063,7 @@ export function CheckoutModal({
 
                 <div className="pt-2 flex items-center space-x-2 text-[10px] text-[#2B1C1E]/55">
                   <HallmarkGlyph className="w-3 h-3 text-[#9A6058] flex-shrink-0" />
-                  <span>14-Day Insured Exchange · Lifetime Salon Ultrasonic Cleaning</span>
+                  <span>Anti-Tarnish Quality Assurance · Express Pan-India Delivery</span>
                 </div>
               </div>
             </div>

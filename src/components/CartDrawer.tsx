@@ -158,7 +158,7 @@ export function CartDrawer({
                       </button>
                     </div>
                     <p className="text-[11px] text-[#2B1C1E]/60 mb-2.5">
-                      {item.metal} · {item.size}
+                      {item.size}
                     </p>
 
                     <div className="flex items-center justify-between">
@@ -274,7 +274,7 @@ export function CartDrawer({
         {cartItems.length > 0 && (
           <div className="border-t border-[#2B1C1E]/12 pt-5 space-y-3 mt-4">
             <div className="flex justify-between items-center text-[11px] uppercase tracking-[0.18em]">
-              <span className="text-[#2B1C1E]/65">Subtotal (Incl. 3% GST)</span>
+              <span className="text-[#2B1C1E]/65">Subtotal</span>
               <span className="ao-num">{formatPrice(cartSubtotalInr, currency)}</span>
             </div>
             <div className="flex justify-between items-center text-[11px] uppercase tracking-[0.18em]">

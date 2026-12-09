@@ -9,7 +9,7 @@ export function formatWhatsAppOrderSlip(order: PlacedOrder): string {
   const itemsText = order.items
     .map(
       (item, i) =>
-        `${i + 1}. *${item.name}* (Qty: ${item.quantity})\n   • Finish: ${item.metal}\n   • Size: ${item.size}\n   • Valuation: ₹${(item.unitPriceInr * item.quantity).toLocaleString('en-IN')}`
+        `${i + 1}. *${item.name}* (Qty: ${item.quantity})\n   • Size: ${item.size}\n   • Amount: ₹${(item.unitPriceInr * item.quantity).toLocaleString('en-IN')}`
     )
     .join('\n\n');
 

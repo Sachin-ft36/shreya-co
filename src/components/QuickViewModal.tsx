@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Heart, MapPin, Minus, Plus, Ruler, X } from 'lucide-react';
-import { METAL_OPTIONS } from '../data/catalog';
 import { CurrencyCode, MetalFinish, Product } from '../types/storefront';
 import { fetchLiveIndianPincode, lookupIndianPincode } from '../utils/delivery';
 import { formatPrice, getAdjustedPriceInr, handleImgError } from '../utils/pricing';
@@ -15,7 +14,6 @@ interface QuickViewModalProps {
   wishlist: number[];
   currency: CurrencyCode;
   onClose: () => void;
-  onSelectMetal: (metal: MetalFinish) => void;
   onSelectSize: (size: string) => void;
   onSelectImageIdx: (idx: 0 | 1) => void;
   onSelectTab: (tab: 'specs' | 'provenance') => void;
@@ -36,7 +34,6 @@ export function QuickViewModal({
   wishlist,
   currency,
   onClose,
-  onSelectMetal,
   onSelectSize,
   onSelectImageIdx,
   onSelectTab,
@@ -112,9 +109,6 @@ export function QuickViewModal({
                 src={[item.image1, item.image2, item.image3, item.image4][localImgIdx] || item.image1}
                 alt={item.name}
                 onError={handleImgError}
-                style={{
-                  filter: METAL_OPTIONS.find((m) => m.name === qvMetal)?.filterCss || undefined
-                }}
                 className="w-full h-full object-cover ao-ease-image"
               />
             </div>
@@ -172,12 +166,12 @@ export function QuickViewModal({
                   </span>
                 </div>
                 <span className="text-[10px] text-[#2B1C1E]/55 block mt-0.5">
-                  MRP incl. of 3% GST &amp; Free Pan-India Insured Transit
+                  Incl. of all taxes &amp; Free Pan-India Shipping
                 </span>
               </div>
               <div className="flex flex-col items-end gap-1">
                 <span className="text-[9px] uppercase tracking-[0.18em] text-[#9A6058] font-medium bg-[#FAF1F0] px-2 py-0.5 border border-[#BC8379]/30">
-                  ★ {item.rating || 4.9} · Verified Pure
+                  ★ {item.rating || 4.9} · Anti-Tarnish
                 </span>
                 <span className="text-[9px] uppercase tracking-[0.16em] text-[#2B1C1E]/55">
                   {item.leadTime}
@@ -188,35 +182,6 @@ export function QuickViewModal({
             <p className="text-xs text-[#2B1C1E]/80 font-light leading-relaxed">
               {item.description}
             </p>
-
-            {/* Metal Finish Selector */}
-            <div>
-              <span className="block text-[10px] uppercase tracking-[0.22em] text-[#2B1C1E]/65 mb-2">
-                Alloy Finish: <strong className="text-[#2B1C1E] font-medium">{qvMetal}</strong>
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {METAL_OPTIONS.map((metal) => (
-                  <button
-                    key={metal.name}
-                    type="button"
-                    onClick={() => onSelectMetal(metal.name)}
-                    className={`px-3 py-2 border text-left flex items-center space-x-2 transition-colors ${
-                      qvMetal === metal.name
-                        ? 'border-[#2B1C1E] bg-[#F3E4E2]'
-                        : 'border-[#2B1C1E]/18 hover:border-[#2B1C1E]/45'
-                    }`}
-                  >
-                    <span
-                      className="w-3 h-3 rounded-full flex-shrink-0 border border-[#2B1C1E]/20"
-                      style={{ backgroundColor: metal.swatch }}
-                    />
-                    <span className="text-[10px] uppercase tracking-[0.14em] truncate">
-                      {metal.short}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
 
             {/* Size & Quantity Selector */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
