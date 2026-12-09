@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  Eye,
+  EyeOff,
   Heart,
   Loader2,
   LogOut,
@@ -34,6 +36,51 @@ interface CustomerAuthModalProps {
   onNotify: (msg: string) => void;
 }
 
+interface PasswordInputProps {
+  label: string;
+  value: string;
+  visible: boolean;
+  placeholder: string;
+  onChange: (val: string) => void;
+  onToggleVisible: () => void;
+}
+
+function PasswordInput({
+  label,
+  value,
+  visible,
+  placeholder,
+  onChange,
+  onToggleVisible
+}: PasswordInputProps) {
+  return (
+    <div className="space-y-1">
+      <label className="block text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E]/65">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          type={visible ? 'text' : 'password'}
+          required
+          minLength={6}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full border border-[#2B1C1E]/25 bg-white pl-3.5 pr-10 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
+        />
+        <button
+          type="button"
+          onClick={onToggleVisible}
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#2B1C1E]/55 hover:text-[#2B1C1E] p-1"
+        >
+          {visible ? <EyeOff className="w-4 h-4 stroke-[1.5]" /> : <Eye className="w-4 h-4 stroke-[1.5]" />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Cross-device Flipkart/Amazon style customer account modal (Sign In, Sign Up & Account Hub). */
 export function CustomerAuthModal({
   open,
@@ -54,6 +101,9 @@ export function CustomerAuthModal({
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -80,12 +130,17 @@ export function CustomerAuthModal({
       setError('Password must be at least 6 characters.');
       return;
     }
+    if (mode === 'signup' && password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
 
     setBusy(true);
     try {
       if (mode === 'signin') {
         const loggedIn = await customerSignIn(email, password);
         setPassword('');
+        setConfirmPassword('');
         await onAuthenticated(loggedIn);
         onNotify(`Welcome back, ${loggedIn.fullName.split(' ')[0]}`);
         onClose();
@@ -97,8 +152,10 @@ export function CustomerAuthModal({
           );
           setMode('signin');
           setPassword('');
+          setConfirmPassword('');
         } else if (res.signedIn && res.user) {
           setPassword('');
+          setConfirmPassword('');
           await onAuthenticated(res.user);
           onNotify(`Account created — synced across devices!`);
           onClose();
@@ -234,6 +291,7 @@ export function CustomerAuthModal({
                 onClick={() => {
                   setMode('signin');
                   setError('');
+                  setConfirmPassword('');
                 }}
                 className={`py-2 transition-colors ${
                   mode === 'signin' ? 'bg-[#2B1C1E] text-[#FAF1F0] font-medium' : 'text-[#2B1C1E]/70'
@@ -246,6 +304,7 @@ export function CustomerAuthModal({
                 onClick={() => {
                   setMode('signup');
                   setError('');
+                  setConfirmPassword('');
                 }}
                 className={`py-2 transition-colors ${
                   mode === 'signup' ? 'bg-[#2B1C1E] text-[#FAF1F0] font-medium' : 'text-[#2B1C1E]/70'
@@ -296,20 +355,25 @@ export function CustomerAuthModal({
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E]/65">
-                Password *
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 6 characters"
-                className="w-full border border-[#2B1C1E]/25 bg-white px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
+            <PasswordInput
+              label="Password *"
+              value={password}
+              visible={showPassword}
+              placeholder="Min 6 characters"
+              onChange={setPassword}
+              onToggleVisible={() => setShowPassword((prev) => !prev)}
+            />
+
+            {mode === 'signup' && (
+              <PasswordInput
+                label="Confirm Password *"
+                value={confirmPassword}
+                visible={showConfirmPassword}
+                placeholder="Re-enter password"
+                onChange={setConfirmPassword}
+                onToggleVisible={() => setShowConfirmPassword((prev) => !prev)}
               />
-            </div>
+            )}
 
             <button
               type="submit"
@@ -325,3 +389,4 @@ export function CustomerAuthModal({
     </div>
   );
 }
+
