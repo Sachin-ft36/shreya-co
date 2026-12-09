@@ -279,7 +279,7 @@ export default function App() {
     if (customerUser && !customerHydratedRef.current) {
       void syncCustomerAccountData(customerUser);
     }
-    // Hydrate cloud customer data once on startup when session exists.
+    // Hydrate existing cloud customer data once on startup when session exists.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1042,11 +1042,21 @@ export default function App() {
         totalInr={checkoutTotalInr}
         appliedDiscountPct={appliedDiscountPct}
         clientCode={clientCode}
-        initialAddress={
-          customerUser && !savedAddress.email
-            ? { ...savedAddress, email: customerUser.email, fullName: savedAddress.fullName || customerUser.fullName }
-            : savedAddress
-        }
+        customerUser={customerUser}
+        initialAddress={{
+          ...savedAddress,
+          phone: savedAddress.phone || customerUser?.phone?.replace(/^\+91/, '') || '',
+          email:
+            savedAddress.email ||
+            (customerUser?.email && !customerUser.email.endsWith('.internal')
+              ? customerUser.email
+              : ''),
+          fullName:
+            savedAddress.fullName ||
+            (customerUser?.fullName && !customerUser.fullName.startsWith('Customer ')
+              ? customerUser.fullName
+              : '')
+        }}
         savedAddresses={savedAddresses}
         giftWrap={giftWrap}
         giftNote={giftNote}
@@ -1054,6 +1064,8 @@ export default function App() {
           setCheckoutOpen(false);
           setBuyNowItems(null);
         }}
+        onAuthenticated={syncCustomerAccountData}
+        onNotify={triggerToast}
         onSetClientCode={setClientCode}
         onApplyPromo={applyPromoCode}
         onSetGiftWrap={setGiftWrap}

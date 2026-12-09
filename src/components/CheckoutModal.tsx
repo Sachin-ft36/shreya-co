@@ -2,15 +2,19 @@ import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Check,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   Gift,
   Lock,
   MapPin,
   MessageSquare,
   PackageCheck,
+  Percent,
   Plus,
   Printer,
   ShieldCheck,
+  ShoppingCart,
   Smartphone,
   Trash2,
   Truck,
@@ -31,9 +35,16 @@ import { fetchLiveIndianPincode, getEstimatedDeliveryLabel, lookupIndianPincode 
 import { formatPrice, handleImgError } from '../utils/pricing';
 import { payWithRazorpay } from '../utils/razorpay';
 import { syncOrderToShiprocket } from '../utils/shiprocket';
-import { saveOrderToDb } from '../utils/supabase';
+import { CustomerUser, saveOrderToDb } from '../utils/supabase';
 import { getWhatsAppOrderUrl, printShippingLabel } from '../utils/whatsapp';
 import { HallmarkGlyph } from './HallmarkGlyph';
+import { MobileOtpLoginCard } from './MobileOtpLoginCard';
+
+const AVAILABLE_COUPONS = [
+  { code: 'ATELIER10', title: '10% OFF · Atelier Privilege', desc: 'Valid on all jewellery orders' },
+  { code: 'SHREYA10', title: '10% OFF · Shreya Signature', desc: 'Instant 10% savings at checkout' },
+  { code: 'WELCOME5', title: '5% OFF · Welcome Offer', desc: 'Extra 5% off on your order' }
+];
 
 interface CheckoutModalProps {
   open: boolean;
@@ -44,11 +55,14 @@ interface CheckoutModalProps {
   totalInr: number;
   appliedDiscountPct: number;
   clientCode: string;
+  customerUser: CustomerUser | null;
   initialAddress: DeliveryAddress;
   savedAddresses: SavedAddress[];
   giftWrap: boolean;
   giftNote: string;
   onClose: () => void;
+  onAuthenticated: (user: CustomerUser) => Promise<void>;
+  onNotify: (msg: string) => void;
   onSetClientCode: (code: string) => void;
   onApplyPromo: (overrideCode?: string) => void;
   onSetGiftWrap: (val: boolean) => void;
@@ -79,11 +93,14 @@ export function CheckoutModal({
   totalInr,
   appliedDiscountPct,
   clientCode,
+  customerUser,
   initialAddress,
   savedAddresses,
   giftWrap,
   giftNote,
   onClose,
+  onAuthenticated,
+  onNotify,
   onSetClientCode,
   onApplyPromo,
   onSetGiftWrap,
@@ -94,7 +111,11 @@ export function CheckoutModal({
   onUpdateOrderShiprocket,
   onOpenOrders
 }: CheckoutModalProps) {
-  const [step, setStep] = useState<'address' | 'payment' | 'review' | 'confirmed'>('address');
+  const [step, setStep] = useState<'login' | 'address' | 'payment' | 'review' | 'confirmed'>(() =>
+    customerUser ? 'address' : 'login'
+  );
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [couponsOpen, setCouponsOpen] = useState(false);
   const [address, setAddress] = useState<DeliveryAddress>(initialAddress);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
     () => savedAddresses[0]?.id ?? null
@@ -112,9 +133,16 @@ export function CheckoutModal({
 
   useEffect(() => {
     if (open) {
-      setStep('address');
+      setStep(customerUser ? 'address' : 'login');
+      setSummaryOpen(false);
+      setCouponsOpen(false);
       const firstSaved = savedAddresses[0];
-      setAddress(firstSaved ? { ...firstSaved } : initialAddress);
+      const verifiedPhone10 = customerUser?.phone?.replace(/^\+91/, '') || '';
+      setAddress(
+        firstSaved
+          ? { ...firstSaved }
+          : { ...initialAddress, phone: initialAddress.phone || verifiedPhone10 }
+      );
       setSelectedAddressId(firstSaved?.id ?? null);
       setAddressMode(savedAddresses.length > 0 ? 'list' : 'form');
       setEditingAddressId(null);
@@ -132,8 +160,12 @@ export function CheckoutModal({
     if (savedAddresses.length === 0) {
       setAddressMode('form');
       setSelectedAddressId(null);
+    } else if (!selectedAddressId && !editingAddressId) {
+      setSelectedAddressId(savedAddresses[0].id);
+      setAddress({ ...savedAddresses[0] });
+      setAddressMode('list');
     }
-  }, [savedAddresses.length]);
+  }, [savedAddresses, selectedAddressId, editingAddressId]);
 
   useEffect(() => {
     const cleaned = address.pincode.replace(/\D/g, '');
@@ -350,23 +382,25 @@ export function CheckoutModal({
 
         {/* Step Indicator */}
         {step !== 'confirmed' && (
-          <div className="px-6 md:px-10 py-3.5 bg-[#F3E4E2]/70 border-b border-[#2B1C1E]/10 flex flex-wrap items-center gap-4 text-[10px] uppercase tracking-[0.22em]">
+          <div className="px-6 md:px-10 py-3.5 bg-[#F3E4E2]/70 border-b border-[#2B1C1E]/10 flex flex-wrap items-center gap-3 md:gap-4 text-[10px] uppercase tracking-[0.2em]">
             {[
-              { id: 'address' as const, num: '01', label: 'Delivery Address' },
-              { id: 'payment' as const, num: '02', label: 'Payment Method' },
-              { id: 'review' as const, num: '03', label: 'Review & Place Order' }
+              { id: 'login' as const, num: '01', label: 'Mobile OTP' },
+              { id: 'address' as const, num: '02', label: 'Address' },
+              { id: 'payment' as const, num: '03', label: 'Payment' },
+              { id: 'review' as const, num: '04', label: 'Review' }
             ].map((s, idx) => {
-              const order = ['address', 'payment', 'review'];
+              const order = ['login', 'address', 'payment', 'review'];
               const currentIdx = order.indexOf(step);
               const sIdx = order.indexOf(s.id);
-              const isDone = sIdx < currentIdx;
+              const isDone = sIdx < currentIdx || (s.id === 'login' && Boolean(customerUser));
               const isCurrent = sIdx === currentIdx;
+              const canJump = sIdx < currentIdx && !(s.id === 'login' && customerUser);
               return (
                 <button
                   key={s.id}
                   type="button"
-                  disabled={sIdx > currentIdx || isPlacing}
-                  onClick={() => sIdx < currentIdx && setStep(s.id)}
+                  disabled={!canJump || isPlacing}
+                  onClick={() => canJump && setStep(s.id)}
                   className={`flex items-center space-x-2 transition-colors ${
                     isCurrent
                       ? 'text-[#2B1C1E] font-semibold'
@@ -387,7 +421,7 @@ export function CheckoutModal({
                     {isDone ? <Check className="w-3 h-3" /> : s.num}
                   </span>
                   <span>{s.label}</span>
-                  {idx < 2 && <span className="text-[#2B1C1E]/25 pl-2">/</span>}
+                  {idx < 3 && <span className="text-[#2B1C1E]/25 pl-2">/</span>}
                 </button>
               );
             })}
@@ -625,6 +659,166 @@ export function CheckoutModal({
                   className="border border-[#9A6058] bg-[#F3E4E2] px-4 py-3 text-xs text-[#2B1C1E] font-medium"
                 >
                   {formError}
+                </div>
+              )}
+
+              {step === 'login' && (
+                <div className="space-y-4">
+                  {/* Card 1: Collapsible Order Summary (GoKwik mobile-style) */}
+                  <div className="border border-[#2B1C1E]/18 bg-white">
+                    <button
+                      type="button"
+                      onClick={() => setSummaryOpen((prev) => !prev)}
+                      className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <ShoppingCart className="w-4 h-4 text-[#2B1C1E]/75 flex-shrink-0" />
+                        <div className="space-y-1">
+                          <span className="text-sm font-medium text-[#2B1C1E] block">
+                            Order Summary
+                          </span>
+                          {discountInr > 0 && (
+                            <span className="ao-num inline-block text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#E8F8EE] text-[#11643B]">
+                              {formatPrice(discountInr, currency)} saved so far
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2.5 flex-shrink-0">
+                        <div className="text-right">
+                          <span className="ao-num block text-[10px] text-[#2B1C1E]/60">
+                            {items.reduce((s, i) => s + i.quantity, 0)} items
+                          </span>
+                          <div className="ao-num flex items-baseline space-x-1.5">
+                            {discountInr > 0 && (
+                              <span className="text-xs line-through text-[#2B1C1E]/40">
+                                {formatPrice(subtotalInr, currency)}
+                              </span>
+                            )}
+                            <span className="text-sm font-semibold text-[#2B1C1E]">
+                              {formatPrice(totalInr, currency)}
+                            </span>
+                          </div>
+                        </div>
+                        {summaryOpen ? (
+                          <ChevronUp className="w-4 h-4 text-[#2B1C1E]/65" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-[#2B1C1E]/65" />
+                        )}
+                      </div>
+                    </button>
+
+                    {summaryOpen && (
+                      <div className="border-t border-[#2B1C1E]/10 px-4 py-3 space-y-2.5 bg-[#FDF8F7]">
+                        {items.map((item) => (
+                          <div key={item.key} className="flex items-center justify-between gap-3 text-xs">
+                            <div className="flex items-center space-x-2.5 min-w-0">
+                              <img
+                                src={item.image}
+                                alt={item.name}
+                                onError={handleImgError}
+                                className="w-10 h-10 object-cover border border-[#2B1C1E]/10 flex-shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="font-serif truncate">{item.name}</p>
+                                <p className="text-[10px] text-[#2B1C1E]/60">
+                                  {item.size} · Qty {item.quantity}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="ao-num font-medium flex-shrink-0">
+                              {formatPrice(item.unitPriceInr * item.quantity, currency)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Card 2: Coupon Code + View All */}
+                  <div className="border border-[#2B1C1E]/18 bg-white p-4 space-y-3">
+                    <div className="flex space-x-2">
+                      <input
+                        type="text"
+                        value={clientCode}
+                        onChange={(e) => onSetClientCode(e.target.value)}
+                        placeholder="Enter coupon code"
+                        className="flex-1 border border-[#2B1C1E]/25 bg-white px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onApplyPromo()}
+                        className="border border-[#2B1C1E] bg-[#2B1C1E] text-[#FAF1F0] px-4 text-[10px] uppercase tracking-[0.18em] hover:bg-[#9A6058] hover:border-[#9A6058] transition-colors"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center space-x-1.5 text-[#2B1C1E]/75">
+                        <Percent className="w-3.5 h-3.5 text-[#9A6058]" />
+                        <span>{AVAILABLE_COUPONS.length} coupons available</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCouponsOpen((prev) => !prev)}
+                        className="font-medium text-[#2B1C1E] hover:text-[#9A6058] underline underline-offset-4 text-[11px]"
+                      >
+                        {couponsOpen ? 'Hide' : 'View All'}
+                      </button>
+                    </div>
+
+                    {couponsOpen && (
+                      <div className="space-y-2 pt-2 border-t border-[#2B1C1E]/10">
+                        {AVAILABLE_COUPONS.map((c) => {
+                          const isApplied =
+                            appliedDiscountPct > 0 && clientCode.trim().toUpperCase() === c.code;
+                          return (
+                            <div
+                              key={c.code}
+                              className="flex items-center justify-between gap-3 border border-[#2B1C1E]/12 bg-[#FDF8F7] px-3 py-2 text-xs"
+                            >
+                              <div>
+                                <span className="font-mono-spec font-semibold text-[#2B1C1E]">
+                                  {c.code}
+                                </span>
+                                <span className="ml-2 text-[11px] text-[#9A6058] font-medium">
+                                  {c.title}
+                                </span>
+                                <p className="text-[10px] text-[#2B1C1E]/60">{c.desc}</p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onSetClientCode(c.code);
+                                  onApplyPromo(c.code);
+                                  setCouponsOpen(false);
+                                }}
+                                className={`px-3 py-1.5 text-[10px] uppercase tracking-[0.16em] border ${
+                                  isApplied
+                                    ? 'border-[#11643B]/30 bg-[#E8F8EE] text-[#11643B]'
+                                    : 'border-[#2B1C1E]/30 hover:bg-[#2B1C1E] hover:text-[#FAF1F0]'
+                                }`}
+                              >
+                                {isApplied ? 'Applied' : 'Apply'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Card 3: Mobile +91 OTP Verification */}
+                  <MobileOtpLoginCard
+                    ctaLabel="Continue"
+                    onNotify={onNotify}
+                    onSuccess={async (loggedIn) => {
+                      await onAuthenticated(loggedIn);
+                      const phone10 = loggedIn.phone?.replace(/^\+91/, '') || '';
+                      setAddress((prev) => ({ ...prev, phone: prev.phone || phone10 }));
+                      setStep('address');
+                    }}
+                  />
                 </div>
               )}
 

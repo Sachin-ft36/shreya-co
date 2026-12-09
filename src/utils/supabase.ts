@@ -16,6 +16,7 @@ interface AuthSession {
   refreshToken: string;
   expiresAt: number;
   email: string;
+  phone?: string;
   userId?: string;
   fullName?: string;
 }
@@ -23,6 +24,7 @@ interface AuthSession {
 export interface CustomerUser {
   userId: string;
   email: string;
+  phone?: string;
   fullName: string;
 }
 
@@ -106,10 +108,19 @@ export function adminSignOut(): void {
   saveSession(ADMIN_SESSION_KEY, null);
 }
 
+function extractPhoneFromAuthEmail(email: string): string {
+  const m = email.match(/^91([6-9]\d{9})@phone\.shreyaco\.internal$/i);
+  return m ? `+91${m[1]}` : '';
+}
+
 export function getStoredCustomerUser(): CustomerUser | null {
   const s = loadSession(CUSTOMER_SESSION_KEY);
   if (!s?.userId) return null;
-  return { userId: s.userId, email: s.email, fullName: s.fullName || s.email.split('@')[0] };
+  const phone = s.phone || extractPhoneFromAuthEmail(s.email);
+  const safeName =
+    s.fullName ||
+    (phone ? `Customer ${phone.slice(-4)}` : s.email.split('@')[0]);
+  return { userId: s.userId, email: s.email, phone: phone || undefined, fullName: safeName };
 }
 
 export function customerSignOut(): void {
@@ -135,7 +146,12 @@ async function refreshSession(key: string, current: AuthSession): Promise<AuthSe
     access_token: string;
     refresh_token: string;
     expires_in?: number;
-    user?: { id?: string; email?: string; user_metadata?: { full_name?: string } };
+    user?: {
+      id?: string;
+      email?: string;
+      phone?: string;
+      user_metadata?: { full_name?: string; phone?: string };
+    };
   };
 
   const next: AuthSession = {
@@ -143,6 +159,7 @@ async function refreshSession(key: string, current: AuthSession): Promise<AuthSe
     refreshToken: data.refresh_token || current.refreshToken,
     expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
     email: data.user?.email || current.email,
+    phone: data.user?.user_metadata?.phone || data.user?.phone || current.phone,
     userId: data.user?.id || current.userId,
     fullName: data.user?.user_metadata?.full_name || current.fullName
   };
@@ -252,74 +269,100 @@ export async function verifyIsStoreAdmin(): Promise<boolean> {
   }
 }
 
-export async function customerSignIn(email: string, password: string): Promise<CustomerUser> {
-  const s = await signInWithPassword(
-    CUSTOMER_SESSION_KEY,
-    email,
-    password,
-    'Invalid email or password.'
-  );
-  return {
-    userId: s.userId || '',
-    email: s.email,
-    fullName: s.fullName || s.email.split('@')[0]
-  };
-}
-
-export async function customerSignUp(
-  fullName: string,
-  email: string,
-  password: string
-): Promise<{ signedIn: boolean; confirmationRequired?: boolean; user?: CustomerUser }> {
-  const cfg = getConfig();
-  if (!cfg) throw new Error('Supabase is not configured.');
-
-  const res = await fetch(`${cfg.url}/auth/v1/signup`, {
+/** Sends a 4-digit SMS OTP to a 10-digit Indian mobile via /api/otp. */
+export async function requestMobileOtp(phone: string): Promise<{
+  otpToken: string;
+  expiresInSeconds: number;
+  maskedPhone: string;
+}> {
+  const res = await fetch('/api/otp', {
     method: 'POST',
-    headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: email.trim(),
-      password,
-      data: { full_name: fullName.trim() }
-    })
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'send', phone })
   });
 
   const data = (await res.json().catch(() => ({}))) as {
-    access_token?: string | null;
-    refresh_token?: string | null;
-    expires_in?: number | null;
-    user?: { id?: string; email?: string; user_metadata?: { full_name?: string } };
-    error_description?: string;
-    msg?: string;
-    message?: string;
+    ok?: boolean;
+    otpToken?: string;
+    expiresInSeconds?: number;
+    maskedPhone?: string;
+    error?: string;
   };
 
-  if (!res.ok || !data.user?.id) {
+  if (!res.ok || !data.ok || !data.otpToken) {
     throw new Error(
-      data.error_description || data.msg || data.message || 'Unable to create customer account.'
+      data.error ||
+        (res.status === 404
+          ? 'OTP API (/api/otp) runs on Vercel deployment.'
+          : 'Unable to send OTP right now. Please retry.')
     );
   }
 
-  if (!data.access_token) {
-    return { signedIn: false, confirmationRequired: true };
+  return {
+    otpToken: data.otpToken,
+    expiresInSeconds: data.expiresInSeconds || 300,
+    maskedPhone: data.maskedPhone || `+91 ******${phone.slice(-4)}`
+  };
+}
+
+/** Verifies SMS OTP via /api/otp and stores a synced Supabase customer session. */
+export async function verifyMobileOtp(params: {
+  phone: string;
+  otp: string;
+  otpToken: string;
+  marketingOptIn: boolean;
+}): Promise<CustomerUser> {
+  const res = await fetch('/api/otp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'verify', ...params })
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    phone?: string;
+    error?: string;
+    session?: {
+      access_token: string;
+      refresh_token: string;
+      expires_in?: number;
+      user?: {
+        id?: string;
+        email?: string;
+        phone?: string;
+        user_metadata?: { full_name?: string; phone?: string };
+      };
+    };
+  };
+
+  if (!res.ok || !data.ok || !data.session?.access_token) {
+    throw new Error(data.error || 'OTP verification failed.');
   }
 
+  const s = data.session;
+  const normalizedPhone = data.phone || s.user?.user_metadata?.phone || s.user?.phone || `+91${params.phone}`;
+  const email = s.user?.email || `91${params.phone}@phone.shreyaco.internal`;
+  const fullName =
+    s.user?.user_metadata?.full_name || `Customer ${normalizedPhone.slice(-4)}`;
+
   const user: CustomerUser = {
-    userId: data.user.id,
-    email: data.user.email || email.trim(),
-    fullName: data.user.user_metadata?.full_name || fullName.trim()
+    userId: s.user?.id || '',
+    email,
+    phone: normalizedPhone,
+    fullName
   };
 
   saveSession(CUSTOMER_SESSION_KEY, {
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token || '',
-    expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-    email: user.email,
+    accessToken: s.access_token,
+    refreshToken: s.refresh_token || '',
+    expiresAt: Date.now() + (s.expires_in || 3600) * 1000,
+    email,
+    phone: normalizedPhone,
     userId: user.userId,
-    fullName: user.fullName
+    fullName
   });
 
-  return { signedIn: true, user };
+  return user;
 }
 
 function rowToProduct(row: SupabaseProductRow): Product {
