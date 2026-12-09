@@ -6,8 +6,10 @@ interface MobileNavDrawerProps {
   open: boolean;
   currency: CurrencyCode;
   ordersCount: number;
+  customerName?: string | null;
   onClose: () => void;
   onOpenSearch: () => void;
+  onOpenAccount: () => void;
   onOpenOrders: () => void;
   onSetCurrency: (code: CurrencyCode) => void;
 }
@@ -17,8 +19,10 @@ export function MobileNavDrawer({
   open,
   currency,
   ordersCount,
+  customerName,
   onClose,
   onOpenSearch,
+  onOpenAccount,
   onOpenOrders,
   onSetCurrency
 }: MobileNavDrawerProps) {
@@ -74,6 +78,16 @@ export function MobileNavDrawer({
               className="text-left hover:text-[#9A6058]"
             >
               Search Archive
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenAccount();
+              }}
+              className="text-left hover:text-[#9A6058]"
+            >
+              {customerName ? `My Account (${customerName.split(' ')[0]})` : 'Sign In / Account'}
             </button>
             <button
               type="button"

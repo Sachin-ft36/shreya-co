@@ -36,7 +36,8 @@ import {
   saveAdminProduct,
   seedDefaultProducts,
   updateOrderInDb,
-  uploadProductImage
+  uploadProductImage,
+  verifyIsStoreAdmin
 } from '../utils/supabase';
 import { getWhatsAppOrderUrl, printShippingLabel } from '../utils/whatsapp';
 
@@ -159,6 +160,13 @@ export function AdminDashboard({
     if (!configured || !getStoredAdminEmail()) return;
     setLoading(true);
     try {
+      const isAdmin = await verifyIsStoreAdmin();
+      if (!isAdmin) {
+        adminSignOut();
+        setAdminEmail(null);
+        setAuthError('Access restricted: this account is not a store owner.');
+        return;
+      }
       const [prodList, orderList] = await Promise.all([
         fetchAdminProducts(),
         fetchAllOrdersAdmin()

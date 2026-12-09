@@ -6,6 +6,7 @@ import { AtelierModal } from './components/AtelierModal';
 import { CartDrawer } from './components/CartDrawer';
 import { CheckoutModal } from './components/CheckoutModal';
 import { CollectionsGrid } from './components/CollectionsGrid';
+import { CustomerAuthModal } from './components/CustomerAuthModal';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { HeritageSection } from './components/HeritageSection';
@@ -40,7 +41,15 @@ import {
 } from './types/storefront';
 import { resolvePromoDiscount } from './utils/delivery';
 import { getAdjustedPriceInr } from './utils/pricing';
-import { fetchLiveProducts } from './utils/supabase';
+import {
+  cancelCustomerOrderInDb,
+  CustomerUser,
+  fetchCustomerOrders,
+  fetchCustomerProfile,
+  fetchLiveProducts,
+  getStoredCustomerUser,
+  upsertCustomerProfile
+} from './utils/supabase';
 
 const EMPTY_DELIVERY_ADDRESS: DeliveryAddress = {
   fullName: '',
@@ -172,7 +181,12 @@ export default function App() {
 
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [customerUser, setCustomerUser] = useState<CustomerUser | null>(() =>
+    getStoredCustomerUser()
+  );
+  const customerHydratedRef = useRef(false);
 
   // Quick View / Product Dossier State
   const [quickViewItem, setQuickViewItem] = useState<Product | null>(null);
@@ -204,6 +218,83 @@ export default function App() {
       if (live && live.length > 0) setProducts(live);
     });
   }, []);
+
+  const syncCustomerAccountData = async (user: CustomerUser) => {
+    setCustomerUser(user);
+    const [profile, remoteOrders] = await Promise.all([
+      fetchCustomerProfile(),
+      fetchCustomerOrders()
+    ]);
+
+    const mergedCart = (() => {
+      const map = new Map<string, CartItem>();
+      for (const item of profile?.cart || []) map.set(item.key, item);
+      for (const local of cartItems) {
+        const existing = map.get(local.key);
+        map.set(
+          local.key,
+          existing ? { ...existing, quantity: Math.max(existing.quantity, local.quantity) } : local
+        );
+      }
+      return Array.from(map.values());
+    })();
+
+    const mergedWishlist = Array.from(new Set([...(profile?.wishlist || []), ...wishlist]));
+
+    const mergedAddresses = (() => {
+      const seen = new Set<string>();
+      const out: SavedAddress[] = [];
+      for (const addr of [...(profile?.addresses || []), ...savedAddresses]) {
+        const fp = `${addr.phone.replace(/\D/g, '').slice(-10)}|${addr.pincode}|${addr.street.trim().toLowerCase()}`;
+        if (!seen.has(fp)) {
+          seen.add(fp);
+          out.push(addr);
+        }
+      }
+      return out;
+    })();
+
+    const mergedOrders = (() => {
+      const map = new Map<string, PlacedOrder>();
+      for (const local of orders) map.set(local.orderId, local);
+      for (const remote of remoteOrders) map.set(remote.orderId, remote);
+      return Array.from(map.values());
+    })();
+
+    setCartItems(mergedCart);
+    setWishlist(mergedWishlist);
+    setSavedAddresses(mergedAddresses);
+    setOrders(mergedOrders);
+    customerHydratedRef.current = true;
+
+    void upsertCustomerProfile({
+      fullName: profile?.fullName || user.fullName,
+      cart: mergedCart,
+      wishlist: mergedWishlist,
+      addresses: mergedAddresses
+    }).catch(() => {});
+  };
+
+  useEffect(() => {
+    if (customerUser && !customerHydratedRef.current) {
+      void syncCustomerAccountData(customerUser);
+    }
+    // Hydrate cloud customer data once on startup when session exists.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!customerUser || !customerHydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void upsertCustomerProfile({
+        fullName: customerUser.fullName,
+        cart: cartItems,
+        wishlist,
+        addresses: savedAddresses
+      }).catch(() => {});
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [customerUser, cartItems, wishlist, savedAddresses]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -370,6 +461,7 @@ export default function App() {
         setOrdersOpen(false);
         setWishlistOpen(false);
         setSearchOpen(false);
+        setAccountOpen(false);
         setQuickViewItem(null);
         setActiveArticle(null);
         setAtelierModal(null);
@@ -388,6 +480,7 @@ export default function App() {
       ordersOpen ||
       wishlistOpen ||
       searchOpen ||
+      accountOpen ||
       Boolean(quickViewItem) ||
       Boolean(activeArticle) ||
       Boolean(atelierModal);
@@ -402,6 +495,7 @@ export default function App() {
     ordersOpen,
     wishlistOpen,
     searchOpen,
+    accountOpen,
     quickViewItem,
     activeArticle,
     atelierModal
@@ -720,6 +814,7 @@ export default function App() {
     setOrders((prev) =>
       prev.map((order) => (order.orderId === orderId ? { ...order, cancelled: true } : order))
     );
+    void cancelCustomerOrderInDb(orderId);
     triggerToast(`Cancelled order ${orderId}`);
   };
 
@@ -808,9 +903,11 @@ export default function App() {
         wishlistCount={wishlist.length}
         totalCartCount={totalCartCount}
         ordersCount={orders.filter((o) => !o.cancelled).length}
+        customerName={customerUser?.fullName}
         onSetCurrency={setCurrency}
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
         onOpenSearch={() => setSearchOpen(true)}
+        onOpenAccount={() => setAccountOpen(true)}
         onOpenWishlist={() => setWishlistOpen(true)}
         onOpenOrders={() => setOrdersOpen(true)}
         onOpenCart={() => setCartOpen(true)}
@@ -879,8 +976,10 @@ export default function App() {
         open={mobileMenuOpen}
         currency={currency}
         ordersCount={orders.filter((o) => !o.cancelled).length}
+        customerName={customerUser?.fullName}
         onClose={() => setMobileMenuOpen(false)}
         onOpenSearch={() => setSearchOpen(true)}
+        onOpenAccount={() => setAccountOpen(true)}
         onOpenOrders={() => setOrdersOpen(true)}
         onSetCurrency={setCurrency}
       />
@@ -943,7 +1042,11 @@ export default function App() {
         totalInr={checkoutTotalInr}
         appliedDiscountPct={appliedDiscountPct}
         clientCode={clientCode}
-        initialAddress={savedAddress}
+        initialAddress={
+          customerUser && !savedAddress.email
+            ? { ...savedAddress, email: customerUser.email, fullName: savedAddress.fullName || customerUser.fullName }
+            : savedAddress
+        }
         savedAddresses={savedAddresses}
         giftWrap={giftWrap}
         giftNote={giftNote}
@@ -1031,6 +1134,31 @@ export default function App() {
           setAppointmentSubmitted(true);
           triggerToast(`Private viewing requested for ${appointmentSalon}`);
         }}
+      />
+
+      <CustomerAuthModal
+        open={accountOpen}
+        user={customerUser}
+        ordersCount={orders.length}
+        cartCount={totalCartCount}
+        wishlistCount={wishlist.length}
+        addressesCount={savedAddresses.length}
+        onClose={() => setAccountOpen(false)}
+        onAuthenticated={syncCustomerAccountData}
+        onSignedOut={() => {
+          customerHydratedRef.current = false;
+          setCustomerUser(null);
+          setOrders([]);
+          setSavedAddresses([]);
+          setSavedAddress({ ...EMPTY_DELIVERY_ADDRESS });
+          setCartItems([]);
+          setWishlist([]);
+          triggerToast('Signed out cleanly');
+        }}
+        onOpenOrders={() => setOrdersOpen(true)}
+        onOpenCart={() => setCartOpen(true)}
+        onOpenWishlist={() => setWishlistOpen(true)}
+        onNotify={triggerToast}
       />
     </div>
   );

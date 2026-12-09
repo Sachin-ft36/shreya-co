@@ -1,4 +1,5 @@
--- Shreya & Co. Single-Store Schema (Run once in Supabase SQL Editor)
+-- Shreya & Co. Single-Store + Customer Accounts Schema
+-- Safe to run on both fresh and existing Supabase databases.
 
 -- 1. Products Table
 create table if not exists public.products (
@@ -29,9 +30,10 @@ create table if not exists public.products (
   created_at timestamptz not null default now()
 );
 
--- 2. Orders Table (Central store order log for owner dashboard)
+-- 2. Orders Table (Central store order log + per-customer order history)
 create table if not exists public.orders (
   order_id text primary key,
+  user_id uuid references auth.users(id) on delete set null,
   placed_at text not null,
   status_step smallint not null default 0,
   cancelled boolean not null default false,
@@ -46,16 +48,67 @@ create table if not exists public.orders (
   created_at timestamptz not null default now()
 );
 
--- 3. Public Storage Bucket for Product Photos
+alter table public.orders
+  add column if not exists user_id uuid references auth.users(id) on delete set null;
+
+create index if not exists orders_user_id_idx on public.orders (user_id);
+create index if not exists orders_customer_email_idx on public.orders (lower(customer_email));
+
+-- 3. Customer Profiles Table (Cross-device Cart, Wishlist & Saved Addresses)
+create table if not exists public.customer_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null default '',
+  cart jsonb not null default '[]'::jsonb,
+  wishlist jsonb not null default '[]'::jsonb,
+  addresses jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- 4. Store Admin Allowlist (Separates single store owner from customer accounts)
+create table if not exists public.store_admins (
+  email text primary key
+);
+
+-- Automatically seed the earliest created auth user as store admin if none exists yet
+insert into public.store_admins (email)
+select lower(email)
+from auth.users
+where email is not null
+  and not exists (select 1 from public.store_admins)
+order by created_at asc
+limit 1
+on conflict do nothing;
+
+create or replace function public.is_store_admin()
+returns boolean
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.store_admins
+    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+$$;
+
+-- 5. Public Storage Bucket for Product Photos
 insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do nothing;
 
--- 4. Row Level Security (Single-Owner Storefront)
--- IMPORTANT: In Supabase -> Authentication -> Sign In / Providers -> Email,
--- turn OFF "Allow new users to sign up" and create only the single owner user.
+-- 6. Row Level Security (Owner Admin vs Logged-in Customers vs Guests)
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
+alter table public.customer_profiles enable row level security;
+alter table public.store_admins enable row level security;
+
+drop policy if exists "Admin read store_admins" on public.store_admins;
+create policy "Admin read store_admins"
+  on public.store_admins for select
+  to authenticated
+  using (public.is_store_admin());
 
 drop policy if exists "Public read products" on public.products;
 create policy "Public read products"
@@ -66,27 +119,52 @@ drop policy if exists "Admin manage products" on public.products;
 create policy "Admin manage products"
   on public.products for all
   to authenticated
-  using (true)
-  with check (true);
+  using (public.is_store_admin())
+  with check (public.is_store_admin());
 
 drop policy if exists "Public create orders" on public.orders;
 create policy "Public create orders"
   on public.orders for insert
   to anon, authenticated
-  with check (true);
+  with check (user_id is null or auth.uid() = user_id);
 
 drop policy if exists "Admin read and update orders" on public.orders;
-create policy "Admin read and update orders"
+drop policy if exists "Read own or admin orders" on public.orders;
+create policy "Read own or admin orders"
   on public.orders for select
   to authenticated
-  using (true);
+  using (
+    public.is_store_admin()
+    or auth.uid() = user_id
+    or lower(customer_email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
 
 drop policy if exists "Admin update orders" on public.orders;
-create policy "Admin update orders"
+drop policy if exists "Update own or admin orders" on public.orders;
+create policy "Update own or admin orders"
   on public.orders for update
   to authenticated
-  using (true)
-  with check (true);
+  using (public.is_store_admin() or auth.uid() = user_id)
+  with check (public.is_store_admin() or auth.uid() = user_id);
+
+drop policy if exists "Customer read own profile" on public.customer_profiles;
+create policy "Customer read own profile"
+  on public.customer_profiles for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Customer insert own profile" on public.customer_profiles;
+create policy "Customer insert own profile"
+  on public.customer_profiles for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Customer update own profile" on public.customer_profiles;
+create policy "Customer update own profile"
+  on public.customer_profiles for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 drop policy if exists "Public view product images" on storage.objects;
 create policy "Public view product images"
@@ -97,17 +175,17 @@ drop policy if exists "Admin upload product images" on storage.objects;
 create policy "Admin upload product images"
   on storage.objects for insert
   to authenticated
-  with check (bucket_id = 'product-images');
+  with check (bucket_id = 'product-images' and public.is_store_admin());
 
 drop policy if exists "Admin update product images" on storage.objects;
 create policy "Admin update product images"
   on storage.objects for update
   to authenticated
-  using (bucket_id = 'product-images')
-  with check (bucket_id = 'product-images');
+  using (bucket_id = 'product-images' and public.is_store_admin())
+  with check (bucket_id = 'product-images' and public.is_store_admin());
 
 drop policy if exists "Admin delete product images" on storage.objects;
 create policy "Admin delete product images"
   on storage.objects for delete
   to authenticated
-  using (bucket_id = 'product-images');
+  using (bucket_id = 'product-images' and public.is_store_admin());

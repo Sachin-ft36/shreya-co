@@ -1,4 +1,4 @@
-import { Heart, Menu, Package, Search, ShoppingBag } from 'lucide-react';
+import { Heart, Menu, Package, Search, ShoppingBag, User } from 'lucide-react';
 import { CURRENCY_CONFIG } from '../data/catalog';
 import { CurrencyCode } from '../types/storefront';
 
@@ -10,9 +10,11 @@ interface HeaderProps {
   wishlistCount: number;
   totalCartCount: number;
   ordersCount: number;
+  customerName?: string | null;
   onSetCurrency: (code: CurrencyCode) => void;
   onOpenMobileMenu: () => void;
   onOpenSearch: () => void;
+  onOpenAccount: () => void;
   onOpenWishlist: () => void;
   onOpenOrders: () => void;
   onOpenCart: () => void;
@@ -27,9 +29,11 @@ export function Header({
   wishlistCount,
   totalCartCount,
   ordersCount,
+  customerName,
   onSetCurrency,
   onOpenMobileMenu,
   onOpenSearch,
+  onOpenAccount,
   onOpenWishlist,
   onOpenOrders,
   onOpenCart
@@ -133,6 +137,22 @@ export function Header({
           >
             <Search className="w-4 h-4 stroke-[1.4]" />
             <span className="hidden 2xl:inline">Search</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            title={customerName ? `Account (${customerName})` : 'Sign In / My Account'}
+            className="relative flex items-center space-x-1.5 text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E]/80 hover:text-[#9A6058] transition-colors p-1 whitespace-nowrap"
+            aria-label={customerName ? `Account (${customerName})` : 'Sign In or Create Account'}
+          >
+            <User className="w-4 h-4 stroke-[1.4]" />
+            <span className="hidden 2xl:inline">
+              {customerName ? customerName.split(' ')[0] : 'Sign In'}
+            </span>
+            {customerName && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[#11643B] flex-shrink-0" />
+            )}
           </button>
 
           <button

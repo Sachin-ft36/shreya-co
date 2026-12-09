@@ -1,12 +1,36 @@
-import { OrderStatusStep, PlacedOrder, Product, ShiprocketMeta, StoreCategory } from '../types/storefront';
+import {
+  CartItem,
+  OrderStatusStep,
+  PlacedOrder,
+  Product,
+  SavedAddress,
+  ShiprocketMeta,
+  StoreCategory
+} from '../types/storefront';
 
 const ADMIN_SESSION_KEY = 'sc_admin_session_v1';
+const CUSTOMER_SESSION_KEY = 'sc_customer_session_v1';
 
-interface AdminSession {
+interface AuthSession {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
   email: string;
+  userId?: string;
+  fullName?: string;
+}
+
+export interface CustomerUser {
+  userId: string;
+  email: string;
+  fullName: string;
+}
+
+export interface CustomerProfileData {
+  fullName: string;
+  cart: CartItem[];
+  wishlist: number[];
+  addresses: SavedAddress[];
 }
 
 interface SupabaseProductRow {
@@ -51,23 +75,23 @@ export function isSupabaseConfigured(): boolean {
   return getConfig() !== null;
 }
 
-function loadSession(): AdminSession | null {
+function loadSession(key: string): AuthSession | null {
   try {
-    const raw = localStorage.getItem(ADMIN_SESSION_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as AdminSession;
+    const parsed = JSON.parse(raw) as AuthSession;
     return parsed?.accessToken ? parsed : null;
   } catch {
     return null;
   }
 }
 
-function saveSession(session: AdminSession | null): void {
+function saveSession(key: string, session: AuthSession | null): void {
   try {
     if (session) {
-      localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
+      localStorage.setItem(key, JSON.stringify(session));
     } else {
-      localStorage.removeItem(ADMIN_SESSION_KEY);
+      localStorage.removeItem(key);
     }
   } catch {
     // ignore storage errors
@@ -75,14 +99,24 @@ function saveSession(session: AdminSession | null): void {
 }
 
 export function getStoredAdminEmail(): string | null {
-  return loadSession()?.email || null;
+  return loadSession(ADMIN_SESSION_KEY)?.email || null;
 }
 
 export function adminSignOut(): void {
-  saveSession(null);
+  saveSession(ADMIN_SESSION_KEY, null);
 }
 
-async function refreshAdminSession(current: AdminSession): Promise<AdminSession> {
+export function getStoredCustomerUser(): CustomerUser | null {
+  const s = loadSession(CUSTOMER_SESSION_KEY);
+  if (!s?.userId) return null;
+  return { userId: s.userId, email: s.email, fullName: s.fullName || s.email.split('@')[0] };
+}
+
+export function customerSignOut(): void {
+  saveSession(CUSTOMER_SESSION_KEY, null);
+}
+
+async function refreshSession(key: string, current: AuthSession): Promise<AuthSession> {
   const cfg = getConfig();
   if (!cfg) throw new Error('Supabase is not configured.');
 
@@ -93,37 +127,44 @@ async function refreshAdminSession(current: AdminSession): Promise<AdminSession>
   });
 
   if (!res.ok) {
-    saveSession(null);
-    throw new Error('Admin session expired. Please sign in again.');
+    saveSession(key, null);
+    throw new Error('Session expired. Please sign in again.');
   }
 
   const data = (await res.json()) as {
     access_token: string;
     refresh_token: string;
     expires_in?: number;
-    user?: { email?: string };
+    user?: { id?: string; email?: string; user_metadata?: { full_name?: string } };
   };
 
-  const next: AdminSession = {
+  const next: AuthSession = {
     accessToken: data.access_token,
     refreshToken: data.refresh_token || current.refreshToken,
     expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-    email: data.user?.email || current.email
+    email: data.user?.email || current.email,
+    userId: data.user?.id || current.userId,
+    fullName: data.user?.user_metadata?.full_name || current.fullName
   };
-  saveSession(next);
+  saveSession(key, next);
   return next;
 }
 
-async function getValidAccessToken(): Promise<string> {
-  let session = loadSession();
-  if (!session) throw new Error('Please sign in to the owner dashboard.');
+async function getValidTokenForKey(key: string): Promise<string> {
+  let session = loadSession(key);
+  if (!session) throw new Error('Please sign in first.');
   if (Date.now() > session.expiresAt - 60_000) {
-    session = await refreshAdminSession(session);
+    session = await refreshSession(key, session);
   }
   return session.accessToken;
 }
 
-export async function adminSignIn(email: string, password: string): Promise<string> {
+async function signInWithPassword(
+  key: string,
+  email: string,
+  password: string,
+  fallbackError: string
+): Promise<AuthSession> {
   const cfg = getConfig();
   if (!cfg) throw new Error('Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY first.');
 
@@ -137,30 +178,32 @@ export async function adminSignIn(email: string, password: string): Promise<stri
     access_token?: string;
     refresh_token?: string;
     expires_in?: number;
-    user?: { email?: string };
+    user?: { id?: string; email?: string; user_metadata?: { full_name?: string } };
     error_description?: string;
     msg?: string;
   };
 
   if (!res.ok || !data.access_token) {
-    throw new Error(data.error_description || data.msg || 'Invalid owner email or password.');
+    throw new Error(data.error_description || data.msg || fallbackError);
   }
 
-  const resolvedEmail = data.user?.email || email.trim();
-  saveSession({
+  const session: AuthSession = {
     accessToken: data.access_token,
     refreshToken: data.refresh_token || '',
     expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-    email: resolvedEmail
-  });
-  return resolvedEmail;
+    email: data.user?.email || email.trim(),
+    userId: data.user?.id,
+    fullName: data.user?.user_metadata?.full_name || ''
+  };
+  saveSession(key, session);
+  return session;
 }
 
-async function adminFetch(path: string, init: RequestInit = {}): Promise<Response> {
+async function authFetch(key: string, path: string, init: RequestInit = {}): Promise<Response> {
   const cfg = getConfig();
   if (!cfg) throw new Error('Supabase is not configured.');
 
-  let token = await getValidAccessToken();
+  let token = await getValidTokenForKey(key);
   const makeRequest = (authToken: string) =>
     fetch(`${cfg.url}${path}`, {
       ...init,
@@ -173,13 +216,110 @@ async function adminFetch(path: string, init: RequestInit = {}): Promise<Respons
 
   let res = await makeRequest(token);
   if (res.status === 401) {
-    const current = loadSession();
-    if (!current) throw new Error('Admin session expired. Please sign in again.');
-    const refreshed = await refreshAdminSession(current);
+    const current = loadSession(key);
+    if (!current) throw new Error('Session expired. Please sign in again.');
+    const refreshed = await refreshSession(key, current);
     token = refreshed.accessToken;
     res = await makeRequest(token);
   }
   return res;
+}
+
+const adminFetch = (path: string, init: RequestInit = {}) => authFetch(ADMIN_SESSION_KEY, path, init);
+const customerFetch = (path: string, init: RequestInit = {}) =>
+  authFetch(CUSTOMER_SESSION_KEY, path, init);
+
+export async function adminSignIn(email: string, password: string): Promise<string> {
+  const session = await signInWithPassword(
+    ADMIN_SESSION_KEY,
+    email,
+    password,
+    'Invalid owner email or password.'
+  );
+  return session.email;
+}
+
+/** Ensures only a store admin (not a regular shopper account) can manage /admin. */
+export async function verifyIsStoreAdmin(): Promise<boolean> {
+  try {
+    const res = await adminFetch('/rest/v1/store_admins?select=email&limit=1');
+    if (res.status === 404) return true; // Table not migrated yet; keep backward compat.
+    if (!res.ok) return false;
+    const rows = (await res.json()) as Array<{ email: string }>;
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function customerSignIn(email: string, password: string): Promise<CustomerUser> {
+  const s = await signInWithPassword(
+    CUSTOMER_SESSION_KEY,
+    email,
+    password,
+    'Invalid email or password.'
+  );
+  return {
+    userId: s.userId || '',
+    email: s.email,
+    fullName: s.fullName || s.email.split('@')[0]
+  };
+}
+
+export async function customerSignUp(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<{ signedIn: boolean; confirmationRequired?: boolean; user?: CustomerUser }> {
+  const cfg = getConfig();
+  if (!cfg) throw new Error('Supabase is not configured.');
+
+  const res = await fetch(`${cfg.url}/auth/v1/signup`, {
+    method: 'POST',
+    headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: email.trim(),
+      password,
+      data: { full_name: fullName.trim() }
+    })
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    access_token?: string | null;
+    refresh_token?: string | null;
+    expires_in?: number | null;
+    user?: { id?: string; email?: string; user_metadata?: { full_name?: string } };
+    error_description?: string;
+    msg?: string;
+    message?: string;
+  };
+
+  if (!res.ok || !data.user?.id) {
+    throw new Error(
+      data.error_description || data.msg || data.message || 'Unable to create customer account.'
+    );
+  }
+
+  if (!data.access_token) {
+    return { signedIn: false, confirmationRequired: true };
+  }
+
+  const user: CustomerUser = {
+    userId: data.user.id,
+    email: data.user.email || email.trim(),
+    fullName: data.user.user_metadata?.full_name || fullName.trim()
+  };
+
+  saveSession(CUSTOMER_SESSION_KEY, {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || '',
+    expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
+    email: user.email,
+    userId: user.userId,
+    fullName: user.fullName
+  });
+
+  return { signedIn: true, user };
 }
 
 function rowToProduct(row: SupabaseProductRow): Product {
@@ -333,37 +473,134 @@ export async function uploadProductImage(file: File): Promise<string> {
   return `${cfg.url}/storage/v1/object/public/product-images/${objectPath}`;
 }
 
-/** Saves placed customer orders centrally so the store owner sees every order in /admin. */
+/** Saves placed customer orders centrally so both owner (/admin) and customer (any device) see them. */
 export async function saveOrderToDb(order: PlacedOrder): Promise<void> {
   const cfg = getConfig();
   if (!cfg) return;
 
+  const customer = loadSession(CUSTOMER_SESSION_KEY);
+  const headers: Record<string, string> = {
+    apikey: cfg.anonKey,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates'
+  };
+  if (customer?.accessToken) {
+    headers.Authorization = `Bearer ${customer.accessToken}`;
+  }
+
+  const baseRow = {
+    order_id: order.orderId,
+    placed_at: order.placedAt,
+    status_step: order.statusStep,
+    cancelled: Boolean(order.cancelled),
+    total_inr: Math.round(order.totalInr),
+    payment_method: order.paymentMethod,
+    customer_name: order.address.fullName,
+    customer_phone: order.address.phone,
+    customer_email: order.address.email,
+    pincode: order.address.pincode,
+    payload: order,
+    shiprocket: order.shiprocket || null
+  };
+
   try {
-    await fetch(`${cfg.url}/rest/v1/orders`, {
+    const bodyWithUser = customer?.userId ? { ...baseRow, user_id: customer.userId } : baseRow;
+    const res = await fetch(`${cfg.url}/rest/v1/orders`, {
       method: 'POST',
-      headers: {
-        apikey: cfg.anonKey,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates'
-      },
-      body: JSON.stringify({
-        order_id: order.orderId,
-        placed_at: order.placedAt,
-        status_step: order.statusStep,
-        cancelled: Boolean(order.cancelled),
-        total_inr: Math.round(order.totalInr),
-        payment_method: order.paymentMethod,
-        customer_name: order.address.fullName,
-        customer_phone: order.address.phone,
-        customer_email: order.address.email,
-        pincode: order.address.pincode,
-        payload: order,
-        shiprocket: order.shiprocket || null
-      })
+      headers,
+      body: JSON.stringify(bodyWithUser)
     });
+
+    // Backward-compatible fallback if orders.user_id SQL migration hasn't been executed yet.
+    if (!res.ok && customer?.userId) {
+      await fetch(`${cfg.url}/rest/v1/orders`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.anonKey,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify(baseRow)
+      });
+    }
   } catch {
     // Non-blocking: localStorage and Shiprocket still succeed if DB write fails.
   }
+}
+
+export async function fetchCustomerProfile(): Promise<CustomerProfileData | null> {
+  const session = loadSession(CUSTOMER_SESSION_KEY);
+  if (!session?.userId) return null;
+
+  const res = await customerFetch(
+    `/rest/v1/customer_profiles?user_id=eq.${encodeURIComponent(session.userId)}&select=full_name,cart,wishlist,addresses`
+  );
+  if (!res.ok) return null;
+  const rows = (await res.json()) as Array<{
+    full_name?: string;
+    cart?: CartItem[];
+    wishlist?: number[];
+    addresses?: SavedAddress[];
+  }>;
+  const row = rows[0];
+  if (!row) return null;
+
+  return {
+    fullName: row.full_name || session.fullName || '',
+    cart: Array.isArray(row.cart) ? row.cart : [],
+    wishlist: Array.isArray(row.wishlist) ? row.wishlist : [],
+    addresses: Array.isArray(row.addresses) ? row.addresses : []
+  };
+}
+
+export async function upsertCustomerProfile(data: CustomerProfileData): Promise<void> {
+  const session = loadSession(CUSTOMER_SESSION_KEY);
+  if (!session?.userId) return;
+
+  await customerFetch('/rest/v1/customer_profiles?on_conflict=user_id', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates'
+    },
+    body: JSON.stringify({
+      user_id: session.userId,
+      full_name: data.fullName,
+      cart: data.cart,
+      wishlist: data.wishlist,
+      addresses: data.addresses,
+      updated_at: new Date().toISOString()
+    })
+  });
+}
+
+export async function fetchCustomerOrders(): Promise<PlacedOrder[]> {
+  if (!loadSession(CUSTOMER_SESSION_KEY)) return [];
+  const res = await customerFetch(
+    '/rest/v1/orders?select=payload,status_step,cancelled,shiprocket&order=created_at.desc'
+  );
+  if (!res.ok) return [];
+  const rows = (await res.json()) as Array<{
+    payload: PlacedOrder;
+    status_step: OrderStatusStep;
+    cancelled: boolean;
+    shiprocket: ShiprocketMeta | null;
+  }>;
+  return rows.map((row) => ({
+    ...row.payload,
+    statusStep: row.status_step,
+    cancelled: row.cancelled,
+    shiprocket: row.shiprocket ?? row.payload.shiprocket
+  }));
+}
+
+export async function cancelCustomerOrderInDb(orderId: string): Promise<void> {
+  if (!loadSession(CUSTOMER_SESSION_KEY)) return;
+  await customerFetch(`/rest/v1/orders?order_id=eq.${encodeURIComponent(orderId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cancelled: true })
+  }).catch(() => {});
 }
 
 export async function fetchAllOrdersAdmin(): Promise<PlacedOrder[]> {
