@@ -34,12 +34,25 @@ import {
   PlacedOrder,
   Product,
   SalonLocation,
+  SavedAddress,
   ShiprocketMeta,
   SortOption
 } from './types/storefront';
 import { resolvePromoDiscount } from './utils/delivery';
 import { getAdjustedPriceInr } from './utils/pricing';
 import { fetchLiveProducts } from './utils/supabase';
+
+const EMPTY_DELIVERY_ADDRESS: DeliveryAddress = {
+  fullName: '',
+  email: '',
+  phone: '',
+  street: '',
+  landmark: '',
+  pincode: '',
+  city: '',
+  state: '',
+  addressType: 'Home'
+};
 
 const BASE_DOCUMENT_TITLE =
   'SHREYA & CO. — Fine Jewellery, Accessories & Lifestyle | Prayagraj & Mumbai Atelier';
@@ -120,17 +133,28 @@ export default function App() {
     } catch {
       // ignore
     }
-    return {
-      fullName: '',
-      email: '',
-      phone: '',
-      street: '',
-      landmark: '',
-      pincode: '',
-      city: '',
-      state: '',
-      addressType: 'Home'
-    };
+    return { ...EMPTY_DELIVERY_ADDRESS };
+  });
+
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>(() => {
+    try {
+      const listRaw = localStorage.getItem('sc_addresses_v1');
+      if (listRaw) {
+        const parsed = JSON.parse(listRaw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      // Migrate existing single saved address into the multi-address book if valid
+      const legacyRaw = localStorage.getItem('sc_address_v1');
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw) as DeliveryAddress;
+        if (legacy?.fullName && legacy?.pincode && legacy?.street) {
+          return [{ ...legacy, id: `addr-${Date.now()}` }];
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return [];
   });
 
   const [orders, setOrders] = useState<PlacedOrder[]>(() => {
@@ -238,6 +262,14 @@ export default function App() {
       // noop
     }
   }, [savedAddress]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sc_addresses_v1', JSON.stringify(savedAddresses));
+    } catch {
+      // noop
+    }
+  }, [savedAddresses]);
 
   // Dynamic SEO Document Title sync when viewing a piece or monograph
   useEffect(() => {
@@ -565,6 +597,46 @@ export default function App() {
     }
   };
 
+  const saveCustomerAddress = (addr: DeliveryAddress, existingId?: string): SavedAddress => {
+    const clean: DeliveryAddress = {
+      fullName: addr.fullName.trim(),
+      email: addr.email.trim(),
+      phone: addr.phone.trim(),
+      street: addr.street.trim(),
+      landmark: addr.landmark.trim(),
+      pincode: addr.pincode.trim(),
+      city: addr.city.trim(),
+      state: addr.state.trim(),
+      addressType: addr.addressType
+    };
+    const nextEntry: SavedAddress = {
+      ...clean,
+      id: existingId || `addr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    };
+    setSavedAddress(clean);
+    setSavedAddresses((prev) => {
+      const matchIdx = existingId
+        ? prev.findIndex((x) => x.id === existingId)
+        : prev.findIndex(
+            (x) =>
+              x.phone.replace(/\D/g, '').slice(-10) === clean.phone.replace(/\D/g, '').slice(-10) &&
+              x.pincode === clean.pincode &&
+              x.street.toLowerCase() === clean.street.toLowerCase()
+          );
+      if (matchIdx >= 0) {
+        const updated: SavedAddress = { ...clean, id: prev[matchIdx].id };
+        return [updated, ...prev.filter((_, idx) => idx !== matchIdx)];
+      }
+      return [nextEntry, ...prev];
+    });
+    return nextEntry;
+  };
+
+  const deleteCustomerAddress = (id: string) => {
+    setSavedAddresses((prev) => prev.filter((x) => x.id !== id));
+    triggerToast('Address removed from address book');
+  };
+
   const handlePlaceOrder = ({
     address,
     paymentMethod,
@@ -602,7 +674,7 @@ export default function App() {
       giftNote
     };
 
-    setSavedAddress(address);
+    saveCustomerAddress(address);
     setOrders((prev) => [newOrder, ...prev]);
 
     // Clear bag only when checking out from bag (preserve bag during direct Buy Now)
@@ -872,6 +944,7 @@ export default function App() {
         appliedDiscountPct={appliedDiscountPct}
         clientCode={clientCode}
         initialAddress={savedAddress}
+        savedAddresses={savedAddresses}
         giftWrap={giftWrap}
         giftNote={giftNote}
         onClose={() => {
@@ -882,6 +955,8 @@ export default function App() {
         onApplyPromo={applyPromoCode}
         onSetGiftWrap={setGiftWrap}
         onSetGiftNote={setGiftNote}
+        onSaveAddress={saveCustomerAddress}
+        onDeleteAddress={deleteCustomerAddress}
         onPlaceOrder={handlePlaceOrder}
         onUpdateOrderShiprocket={updateOrderShiprocket}
         onOpenOrders={() => setOrdersOpen(true)}

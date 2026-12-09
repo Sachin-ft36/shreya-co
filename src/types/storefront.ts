@@ -21,6 +21,10 @@ export interface DeliveryAddress {
   addressType: AddressType;
 }
 
+export interface SavedAddress extends DeliveryAddress {
+  id: string;
+}
+
 export interface ShiprocketMeta {
   synced: boolean;
   shiprocketOrderId?: number;

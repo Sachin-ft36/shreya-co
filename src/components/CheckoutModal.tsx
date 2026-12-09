@@ -2,14 +2,17 @@ import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Check,
+  Edit3,
   Gift,
   Lock,
   MapPin,
   MessageSquare,
   PackageCheck,
+  Plus,
   Printer,
   ShieldCheck,
   Smartphone,
+  Trash2,
   Truck,
   X
 } from 'lucide-react';
@@ -21,6 +24,7 @@ import {
   PaymentMeta,
   PaymentMethod,
   PlacedOrder,
+  SavedAddress,
   ShiprocketMeta
 } from '../types/storefront';
 import { fetchLiveIndianPincode, getEstimatedDeliveryLabel, lookupIndianPincode } from '../utils/delivery';
@@ -41,6 +45,7 @@ interface CheckoutModalProps {
   appliedDiscountPct: number;
   clientCode: string;
   initialAddress: DeliveryAddress;
+  savedAddresses: SavedAddress[];
   giftWrap: boolean;
   giftNote: string;
   onClose: () => void;
@@ -48,6 +53,8 @@ interface CheckoutModalProps {
   onApplyPromo: (overrideCode?: string) => void;
   onSetGiftWrap: (val: boolean) => void;
   onSetGiftNote: (note: string) => void;
+  onSaveAddress: (address: DeliveryAddress, existingId?: string) => SavedAddress;
+  onDeleteAddress: (id: string) => void;
   onPlaceOrder: (payload: {
     address: DeliveryAddress;
     paymentMethod: PaymentMethod;
@@ -73,6 +80,7 @@ export function CheckoutModal({
   appliedDiscountPct,
   clientCode,
   initialAddress,
+  savedAddresses,
   giftWrap,
   giftNote,
   onClose,
@@ -80,12 +88,21 @@ export function CheckoutModal({
   onApplyPromo,
   onSetGiftWrap,
   onSetGiftNote,
+  onSaveAddress,
+  onDeleteAddress,
   onPlaceOrder,
   onUpdateOrderShiprocket,
   onOpenOrders
 }: CheckoutModalProps) {
   const [step, setStep] = useState<'address' | 'payment' | 'review' | 'confirmed'>('address');
   const [address, setAddress] = useState<DeliveryAddress>(initialAddress);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
+    () => savedAddresses[0]?.id ?? null
+  );
+  const [addressMode, setAddressMode] = useState<'list' | 'form'>(() =>
+    savedAddresses.length > 0 ? 'list' : 'form'
+  );
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('upi');
   const [formError, setFormError] = useState('');
   const [pinLookupState, setPinLookupState] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
@@ -96,14 +113,27 @@ export function CheckoutModal({
   useEffect(() => {
     if (open) {
       setStep('address');
-      setAddress(initialAddress);
+      const firstSaved = savedAddresses[0];
+      setAddress(firstSaved ? { ...firstSaved } : initialAddress);
+      setSelectedAddressId(firstSaved?.id ?? null);
+      setAddressMode(savedAddresses.length > 0 ? 'list' : 'form');
+      setEditingAddressId(null);
       setFormError('');
       setPinLookupState('idle');
       setPinArea('');
       setIsPlacing(false);
       setConfirmedOrder(null);
     }
-  }, [open, initialAddress]);
+    // Reset only when modal opens; do not reset mid-checkout when savedAddresses updates.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (savedAddresses.length === 0) {
+      setAddressMode('form');
+      setSelectedAddressId(null);
+    }
+  }, [savedAddresses.length]);
 
   useEffect(() => {
     const cleaned = address.pincode.replace(/\D/g, '');
@@ -162,29 +192,49 @@ export function CheckoutModal({
     setFormError('');
   };
 
+  const validateAddressFields = (target: DeliveryAddress): string | null => {
+    const cleanedPhone = target.phone.replace(/\D/g, '');
+    if (!target.fullName.trim()) return 'Please enter recipient full name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target.email.trim())) {
+      return 'Please enter a valid email address for order tracking.';
+    }
+    if (cleanedPhone.length < 10) return 'Please enter a valid 10-digit Indian mobile number.';
+    if (!lookupIndianPincode(target.pincode).valid) {
+      return 'Please enter a valid 6-digit Indian PIN code.';
+    }
+    if (!target.street.trim() || !target.city.trim() || !target.state.trim()) {
+      return 'Please complete your house/street address, city, and state.';
+    }
+    return null;
+  };
+
+  const handleDeliverSelectedAddress = () => {
+    const chosen = savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0];
+    if (!chosen) return;
+    const err = validateAddressFields(chosen);
+    if (err) {
+      setFormError(err);
+      setEditingAddressId(chosen.id);
+      setAddress({ ...chosen });
+      setAddressMode('form');
+      return;
+    }
+    setAddress({ ...chosen });
+    setFormError('');
+    setStep('payment');
+  };
+
   const handleAddressNext = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanedPhone = address.phone.replace(/\D/g, '');
-    if (!address.fullName.trim()) {
-      setFormError('Please enter recipient full name.');
+    const err = validateAddressFields(address);
+    if (err) {
+      setFormError(err);
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email.trim())) {
-      setFormError('Please enter a valid email address for your GST invoice.');
-      return;
-    }
-    if (cleanedPhone.length < 10) {
-      setFormError('Please enter a valid 10-digit Indian mobile number.');
-      return;
-    }
-    if (!pinStatus.valid) {
-      setFormError('Please enter a valid 6-digit Indian PIN code.');
-      return;
-    }
-    if (!address.street.trim() || !address.city.trim() || !address.state.trim()) {
-      setFormError('Please complete your house/street address, city, and state.');
-      return;
-    }
+    const saved = onSaveAddress(address, editingAddressId || undefined);
+    setSelectedAddressId(saved.id);
+    setEditingAddressId(null);
+    setAddressMode('list');
     setFormError('');
     setStep('payment');
   };
@@ -578,13 +628,180 @@ export function CheckoutModal({
                 </div>
               )}
 
-              {step === 'address' && (
+              {step === 'address' && addressMode === 'list' && savedAddresses.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-serif text-2xl font-light">Select Delivery Address</h3>
+                      <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6058]">
+                        Saved Address Book ({savedAddresses.length})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingAddressId(null);
+                        setAddress({
+                          fullName: '',
+                          email: savedAddresses[0]?.email || '',
+                          phone: '',
+                          street: '',
+                          landmark: '',
+                          pincode: '',
+                          city: '',
+                          state: '',
+                          addressType: 'Home'
+                        });
+                        setFormError('');
+                        setAddressMode('form');
+                      }}
+                      className="inline-flex items-center space-x-1.5 border border-[#2B1C1E] px-3.5 py-2 text-[10px] uppercase tracking-[0.18em] font-medium hover:bg-[#2B1C1E] hover:text-[#FAF1F0] transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add New Address</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {savedAddresses.map((saved) => {
+                      const isSelected = saved.id === (selectedAddressId || savedAddresses[0]?.id);
+                      const eta = lookupIndianPincode(saved.pincode).etaLabel;
+                      return (
+                        <div
+                          key={saved.id}
+                          onClick={() => {
+                            setSelectedAddressId(saved.id);
+                            setAddress({ ...saved });
+                          }}
+                          className={`border p-4 cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'border-[#2B1C1E] bg-[#FDF8F7] shadow-sm'
+                              : 'border-[#2B1C1E]/18 bg-[#FAF1F0] hover:border-[#2B1C1E]/45'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start space-x-3">
+                              <span
+                                className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${
+                                  isSelected
+                                    ? 'border-[#2B1C1E] bg-[#2B1C1E] text-[#FAF1F0]'
+                                    : 'border-[#2B1C1E]/35'
+                                }`}
+                              >
+                                {isSelected && <Check className="w-2.5 h-2.5" />}
+                              </span>
+                              <div className="space-y-1 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-medium text-[#2B1C1E]">{saved.fullName}</span>
+                                  <span className="text-[9px] uppercase tracking-[0.16em] px-2 py-0.5 bg-[#F3E4E2] text-[#9A6058]">
+                                    {saved.addressType}
+                                  </span>
+                                  <span className="ao-num text-[#2B1C1E]/75">{saved.phone}</span>
+                                </div>
+                                <p className="text-[#2B1C1E]/75 font-light leading-relaxed">
+                                  {saved.street}
+                                  {saved.landmark ? `, ${saved.landmark}` : ''}, {saved.city}, {saved.state} —{' '}
+                                  <strong className="ao-num font-medium text-[#2B1C1E]">
+                                    {saved.pincode}
+                                  </strong>
+                                </p>
+                                {eta && (
+                                  <p className="text-[10px] text-[#9A6058]">
+                                    Est. delivery by {eta} · Free Shipping
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div
+                              className="flex items-center space-x-1.5 flex-shrink-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label="Edit saved address"
+                                onClick={() => {
+                                  setEditingAddressId(saved.id);
+                                  setAddress({ ...saved });
+                                  setFormError('');
+                                  setAddressMode('form');
+                                }}
+                                className="p-1.5 text-[#2B1C1E]/60 hover:text-[#2B1C1E] border border-[#2B1C1E]/15 bg-white"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Delete saved address"
+                                onClick={() => onDeleteAddress(saved.id)}
+                                className="p-1.5 text-[#8B3A2B]/75 hover:text-[#8B3A2B] border border-[#2B1C1E]/15 bg-white"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Gift Packaging */}
+                  <div className="border border-[#2B1C1E]/12 bg-[#F3E4E2]/70 p-4 space-y-3">
+                    <label className="flex items-center space-x-2.5 cursor-pointer text-xs">
+                      <input
+                        type="checkbox"
+                        checked={giftWrap}
+                        onChange={(e) => onSetGiftWrap(e.target.checked)}
+                        className="accent-[#2B1C1E]"
+                      />
+                      <Gift className="w-4 h-4 text-[#9A6058]" />
+                      <span>Complimentary Rose-Gold Presentation Box &amp; Gift Note</span>
+                    </label>
+                    {giftWrap && (
+                      <input
+                        type="text"
+                        value={giftNote}
+                        onChange={(e) => onSetGiftNote(e.target.value)}
+                        placeholder="Add personal message to inscribe inside card..."
+                        className="w-full border border-[#2B1C1E]/20 bg-[#FDF8F7] px-3 py-2 text-xs focus:outline-none focus:border-[#2B1C1E]"
+                      />
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleDeliverSelectedAddress}
+                    className="w-full bg-[#2B1C1E] text-[#FAF1F0] py-4 text-[11px] uppercase tracking-[0.24em] font-medium hover:bg-[#9A6058] transition-colors"
+                  >
+                    Deliver Here &amp; Continue
+                  </button>
+                </div>
+              )}
+
+              {step === 'address' && addressMode === 'form' && (
                 <form onSubmit={handleAddressNext} className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-serif text-2xl font-light">Delivery Details</h3>
-                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6058]">
-                      Pan-India Insured Dispatch
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-serif text-2xl font-light">
+                        {editingAddressId ? 'Edit Delivery Address' : 'Add Delivery Address'}
+                      </h3>
+                      <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6058]">
+                        Saved automatically for faster next checkout
+                      </span>
+                    </div>
+                    {savedAddresses.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAddressId(null);
+                          setFormError('');
+                          setAddressMode('list');
+                        }}
+                        className="text-[10px] uppercase tracking-[0.2em] text-[#9A6058] underline underline-offset-4 hover:text-[#2B1C1E]"
+                      >
+                        Saved Addresses ({savedAddresses.length})
+                      </button>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -597,7 +814,7 @@ export function CheckoutModal({
                         required
                         value={address.fullName}
                         onChange={(e) => setAddress({ ...address, fullName: e.target.value })}
-                        placeholder="Recipient Full Name (Aadhaar / ID)"
+                        placeholder="Recipient Full Name"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -619,14 +836,14 @@ export function CheckoutModal({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-[10px] uppercase tracking-[0.2em] text-[#2B1C1E]/65 mb-1.5">
-                        Email (GST Invoice &amp; Tracking) *
+                        Email (Order Updates &amp; Tracking) *
                       </label>
                       <input
                         type="email"
                         required
                         value={address.email}
                         onChange={(e) => setAddress({ ...address, email: e.target.value })}
-                        placeholder="client@domain.in"
+                        placeholder="you@domain.in"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -641,7 +858,7 @@ export function CheckoutModal({
                         maxLength={6}
                         value={address.pincode}
                         onChange={(e) => handlePincodeChange(e.target.value)}
-                        placeholder="e.g. 400001"
+                        placeholder="Enter 6-digit PIN"
                         className="ao-num w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -679,7 +896,7 @@ export function CheckoutModal({
                       required
                       value={address.street}
                       onChange={(e) => setAddress({ ...address, street: e.target.value })}
-                      placeholder="Apartment / Bungalow / Street & Locality"
+                      placeholder="Apartment / House No. / Street & Locality"
                       className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                     />
                   </div>
@@ -694,7 +911,7 @@ export function CheckoutModal({
                         required
                         value={address.city}
                         onChange={(e) => setAddress({ ...address, city: e.target.value })}
-                        placeholder="Mumbai"
+                        placeholder="City"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -707,7 +924,7 @@ export function CheckoutModal({
                         required
                         value={address.state}
                         onChange={(e) => setAddress({ ...address, state: e.target.value })}
-                        placeholder="Maharashtra"
+                        placeholder="State"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -719,7 +936,7 @@ export function CheckoutModal({
                         type="text"
                         value={address.landmark}
                         onChange={(e) => setAddress({ ...address, landmark: e.target.value })}
-                        placeholder="Near Kala Ghoda"
+                        placeholder="Near Temple / Mall"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -728,10 +945,10 @@ export function CheckoutModal({
                   {/* Address Type */}
                   <div>
                     <span className="block text-[10px] uppercase tracking-[0.2em] text-[#2B1C1E]/65 mb-2">
-                      Delivery Preference
+                      Address Type
                     </span>
                     <div className="flex flex-wrap gap-2">
-                      {(['Home', 'Office', 'Salon Pickup'] as AddressType[]).map((kind) => (
+                      {(['Home', 'Office'] as AddressType[]).map((kind) => (
                         <button
                           key={kind}
                           type="button"
@@ -758,7 +975,7 @@ export function CheckoutModal({
                         className="accent-[#2B1C1E]"
                       />
                       <Gift className="w-4 h-4 text-[#9A6058]" />
-                      <span>Complimentary Rose-Gold Presentation Box &amp; Cotton Correspondence Card</span>
+                      <span>Complimentary Rose-Gold Presentation Box &amp; Gift Note</span>
                     </label>
                     {giftWrap && (
                       <input
@@ -775,7 +992,7 @@ export function CheckoutModal({
                     type="submit"
                     className="w-full bg-[#2B1C1E] text-[#FAF1F0] py-4 text-[11px] uppercase tracking-[0.24em] font-medium hover:bg-[#9A6058] transition-colors"
                   >
-                    Continue to Payment Method
+                    Save &amp; Deliver Here
                   </button>
                 </form>
               )}
