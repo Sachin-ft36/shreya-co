@@ -8,8 +8,13 @@
   "theme_color": "#FAF1F0",
   "icons": [
     {
-      "src": "/shreya-logo-seal.png",
-      "sizes": "1072x1072",
+      "src": "/favicon-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     }
