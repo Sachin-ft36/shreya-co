@@ -814,7 +814,7 @@ export function CheckoutModal({
                         required
                         value={address.fullName}
                         onChange={(e) => setAddress({ ...address, fullName: e.target.value })}
-                        placeholder="Recipient Full Name"
+                        placeholder="First and last name"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -827,7 +827,7 @@ export function CheckoutModal({
                         required
                         value={address.phone}
                         onChange={(e) => setAddress({ ...address, phone: e.target.value })}
-                        placeholder="+91 98200 XXXXX"
+                        placeholder="10-digit mobile number"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>
@@ -843,7 +843,7 @@ export function CheckoutModal({
                         required
                         value={address.email}
                         onChange={(e) => setAddress({ ...address, email: e.target.value })}
-                        placeholder="you@domain.in"
+                        placeholder="Enter your email (e.g. name@gmail.com)"
                         className="w-full border border-[#2B1C1E]/25 bg-[#FDF8F7] px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                       />
                     </div>

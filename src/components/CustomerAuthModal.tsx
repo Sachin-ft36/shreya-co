@@ -335,7 +335,7 @@ export function CustomerAuthModal({
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Shreya Sharma"
+                  placeholder="First and last name"
                   className="w-full border border-[#2B1C1E]/25 bg-white px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
                 />
               </div>
@@ -350,7 +350,7 @@ export function CustomerAuthModal({
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@domain.in"
+                placeholder="Enter your email (e.g. name@gmail.com)"
                 className="w-full border border-[#2B1C1E]/25 bg-white px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2B1C1E]"
               />
             </div>
