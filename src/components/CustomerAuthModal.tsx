@@ -4,6 +4,7 @@ import {
   Eye,
   EyeOff,
   Heart,
+  KeyRound,
   Loader2,
   LogOut,
   MapPin,
@@ -41,6 +42,8 @@ interface PasswordInputProps {
   value: string;
   visible: boolean;
   placeholder: string;
+  autoComplete: string;
+  headerAction?: React.ReactNode;
   onChange: (val: string) => void;
   onToggleVisible: () => void;
 }
@@ -50,19 +53,25 @@ function PasswordInput({
   value,
   visible,
   placeholder,
+  autoComplete,
+  headerAction,
   onChange,
   onToggleVisible
 }: PasswordInputProps) {
   return (
     <div className="space-y-1">
-      <label className="block text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E]/65">
-        {label}
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label className="block text-[10px] uppercase tracking-[0.18em] text-[#2B1C1E]/65">
+          {label}
+        </label>
+        {headerAction}
+      </div>
       <div className="relative">
         <input
           type={visible ? 'text' : 'password'}
           required
           minLength={6}
+          autoComplete={autoComplete}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -79,6 +88,39 @@ function PasswordInput({
       </div>
     </div>
   );
+}
+
+function evaluatePasswordStrength(pw: string) {
+  const checks = [
+    { label: '8+ chars', met: pw.length >= 8 },
+    { label: 'A-z', met: /[A-Z]/.test(pw) && /[a-z]/.test(pw) },
+    { label: '0-9', met: /\d/.test(pw) },
+    { label: '@#$%', met: /[^A-Za-z0-9]/.test(pw) }
+  ];
+  const score = checks.filter((c) => c.met).length;
+  return { checks, score };
+}
+
+function generateStrongPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#$%&*!';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool: string) => {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return pool[arr[0] % pool.length];
+  };
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  while (chars.length < 12) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    const j = arr[0] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
 }
 
 /** Cross-device Flipkart/Amazon style customer account modal (Sign In, Sign Up & Account Hub). */
@@ -111,6 +153,15 @@ export function CustomerAuthModal({
   if (!open) return null;
 
   const configured = isSupabaseConfigured();
+  const strength = evaluatePasswordStrength(password);
+
+  const handleSuggestStrong = () => {
+    const generated = generateStrongPassword();
+    setPassword(generated);
+    setConfirmPassword(generated);
+    setShowPassword(true);
+    setError('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,13 +177,21 @@ export function CustomerAuthModal({
       setError('Please enter your full name.');
       return;
     }
-    if (password.length < 6) {
+    if (mode === 'signin' && password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
-    if (mode === 'signup' && password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
+    if (mode === 'signup') {
+      if (strength.score < 4) {
+        setError(
+          'Use a strong password (8+ chars, uppercase, lowercase, number & symbol) or click Suggest Strong.'
+        );
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
     }
 
     setBusy(true);
@@ -359,20 +418,81 @@ export function CustomerAuthModal({
               label="Password *"
               value={password}
               visible={showPassword}
-              placeholder="Min 6 characters"
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              placeholder={mode === 'signup' ? '8+ chars with A-z, 0-9 & @#$' : 'Enter your password'}
+              headerAction={
+                mode === 'signup' ? (
+                  <button
+                    type="button"
+                    onClick={handleSuggestStrong}
+                    className="inline-flex items-center space-x-1 text-[10px] uppercase tracking-[0.14em] text-[#9A6058] hover:text-[#2B1C1E] font-medium"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    <span>Suggest Strong</span>
+                  </button>
+                ) : undefined
+              }
               onChange={setPassword}
               onToggleVisible={() => setShowPassword((prev) => !prev)}
             />
 
             {mode === 'signup' && (
-              <PasswordInput
-                label="Confirm Password *"
-                value={confirmPassword}
-                visible={showConfirmPassword}
-                placeholder="Re-enter password"
-                onChange={setConfirmPassword}
-                onToggleVisible={() => setShowConfirmPassword((prev) => !prev)}
-              />
+              <>
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[1, 2, 3, 4].map((level) => (
+                      <div
+                        key={level}
+                        className={`h-1 transition-colors ${
+                          strength.score >= level
+                            ? strength.score === 4
+                              ? 'bg-[#11643B]'
+                              : strength.score >= 2
+                              ? 'bg-[#BC8379]'
+                              : 'bg-[#8B3A2B]'
+                            : 'bg-[#2B1C1E]/12'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <div className="flex flex-wrap gap-1.5">
+                      {strength.checks.map((c) => (
+                        <span
+                          key={c.label}
+                          className={`px-1.5 py-0.5 border ${
+                            c.met
+                              ? 'border-[#11643B]/30 bg-[#E8F8EE] text-[#11643B]'
+                              : 'border-[#2B1C1E]/15 text-[#2B1C1E]/50'
+                          }`}
+                        >
+                          {c.met ? '✓ ' : ''}
+                          {c.label}
+                        </span>
+                      ))}
+                    </div>
+                    {password.length > 0 && (
+                      <span
+                        className={`uppercase tracking-[0.14em] font-medium ${
+                          strength.score === 4 ? 'text-[#11643B]' : 'text-[#8B3A2B]'
+                        }`}
+                      >
+                        {strength.score === 4 ? 'Strong' : strength.score >= 2 ? 'Medium' : 'Weak'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <PasswordInput
+                  label="Confirm Password *"
+                  value={confirmPassword}
+                  visible={showConfirmPassword}
+                  autoComplete="new-password"
+                  placeholder="Re-enter password"
+                  onChange={setConfirmPassword}
+                  onToggleVisible={() => setShowConfirmPassword((prev) => !prev)}
+                />
+              </>
             )}
 
             <button
