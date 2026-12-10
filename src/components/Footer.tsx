@@ -50,7 +50,7 @@ export function Footer({
             </div>
           </div>
           <p className="text-xs text-[#FAF1F0]/70 font-light leading-relaxed max-w-sm">
-            Curated aesthetic jewellery and trendy accessories crafted for everyday elegance. Anti-tarnish, water-resistant &amp; hypoallergenic fashion finds with Pan-India delivery from Prayagraj.
+            ShreyaCo (SHREYA &amp; CO.) curates aesthetic jewellery and trendy accessories crafted for everyday elegance. Anti-tarnish, water-resistant &amp; hypoallergenic fashion finds with Pan-India delivery from Prayagraj.
           </p>
           <div className="flex items-center space-x-5 pt-2">
             <a
